@@ -1,6 +1,6 @@
 # 项目进度与 Agent 交接
 
-最近接续核对：**2026-10-28（Asia/Singapore）**。§1–6 保留 2026-10-26 的原始交接快照，其“本轮”“未运行”“P0 未完成”均指当时。**最新 P0 实施、实际验证和下一步见 §8**；接手时仍须重新核对 Git 与文件状态。
+最近接续核对：**2026-11-12（Asia/Singapore）**。最新独立验收见 [Task 8 验收报告](ACCEPTANCE-EPUB-A8-2026-11-12.zh-CN.md) 与 §17，Task 8 未通过。§1–10 保留原交接快照；以实际 Git/文件状态为准。
 
 **2026-10-28 GitHub 更新归档见 §9。** §3 的公开截图与文案已形成独立提交；本文件早期章节中的“未提交”保留原快照语义。
 
@@ -144,6 +144,7 @@ Go 主包需要有效 `app/frontenddist/`；缺失时先走完整构建。浏览
 
 | 任务 | Owner / 状态 | 建议修改范围 | 依赖与交付 |
 | --- | --- | --- | --- |
+| AC8：独立验收 Task 8 成果 | Codex `/root` 已完成（2026-11-12，Asia/Singapore） | `E:\Code_Projects\Go\Index-VT_GUI` / `main`；验收报告、证据与本文登记；Wenyi 产品源码只读 | 117 项适配器/Ruff、真实 worker/旧项目通过；两条独立反例失败，Task 8 未通过。845 路径保护核对一致；下一步返修 A8-01/A8-02，详见 §17 |
 | S：公开截图收口 | Codex `/root` 已完成（2026-10-28）；提交 `e3d7b5f` | 本文 §3 的九个文件；`E:\Code_Projects\Go\Index-VT_GUI` / `codex/wenyi-local-integration` | 中英文核对、脚本语法、8 项 SHA-256 与图片目视检查完成；下一步按需复用截图 |
 | G-main：仅同步 main | Codex `/root` 验证与归档完成（2026-10-28，Asia/Singapore）；同步状态以 Git ref 为准 | `E:\Code_Projects\Go\Index-VT_GUI` / `main`；快进同步已提交的三笔更新，仅新增本文接续记录 | 最后完成、下一条操作与验证见 §10；其他分支及 P0 未提交实现保持原状 |
 | G：GitHub 更新 | Codex `/root` 检查与归档完成（2026-10-28）；同步范围见 §9 | 当前工作区 / `codex/wenyi-local-integration`；S 的九个文件及 `AGENTS.md`、本文、`docs/README.md`，按任务分开提交 | 用户已授权提交并推送；已获取远端与检查差异，保留其他 worktree 的未提交工作；远端最终状态以 Git ref 为准 |
@@ -271,3 +272,22 @@ Agent：Codex `/root`；工作目录 `E:\Code_Projects\Go\Index-VT_GUI`，目标
 **未解决与保留范围：** Wenyi P0 实现仍只在独立 worktree；产品未接入和已有字幕/文档
 不能跨重启恢复的边界不变。模型、数据库、运行依赖和历史验收证据均保留。
 本次不创建标签、Release 或程序包，不推送其他分支。
+
+## 17. 2026-11-12：Task 8 成果独立验收
+
+Agent：Codex `/root`；主工作区 `main@51aaac8`；验收源为 Wenyi `codex/wenyi-p0-core@45d3e1d`。
+最后完成：核对四笔新增提交、源码和已归档的模型失败证据，出具[独立验收报告](ACCEPTANCE-EPUB-A8-2026-11-12.zh-CN.md)。
+**结论：Task 8 未通过，阶段 A 仍不能收口。**
+
+本次实际执行：适配器 pytest 117 passed、Ruff 通过；Go 的真实 view/execute 握手、版本漂移拒绝、
+源码常量契约与两份真实旧项目隔离副本打开/导出均通过。新增独立反例两个均失败：部分成功的 unit 在
+重试耗尽后被整体 fallback；重复短语上的标签落错位置仍通过验收。两个反例、最终输出和元数据已存入
+`docs/research/wenyi-a8-acceptance-2026-11-12/`，不修改产品实现。
+
+离线重放四份归档的完整模型响应，得到 1 aligned / 3 validation_failed；新真实 Q4 未运行，已归档完整
+验收为超时失败，没有两次独立成功和独立小夹具，也无阅读器走查/新生产构建。不能用单测绿灯替代。
+845 个受保护路径比对无变化，含源文件、旧项目、历史附件及生产 exe；patch、上游 diff、lock 一致。
+现有 exe 仍为 `de90d83a…`；未执行 race、前端全套或上游全量，不冒称本轮通过。
+
+下一条操作：优先返修报告 A8-01/A8-02，并澄清预算重置、unit 尝试与真实请求计数；新模型方案须保持
+有界验收，不降低 fallback=0 和目标不改写条件。本文早期进度继续保留历史语义，本轮未提交、推送或合并。

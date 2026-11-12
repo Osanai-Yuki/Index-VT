@@ -1,0 +1,73 @@
+{
+  "date": "2026-11-12 Asia/Singapore",
+  "sourceWorktree": "E:/Code_Projects/Go/Index-VT_GUI-wenyi-p0",
+  "sourceCommit": "45d3e1dac9d882ed00193d63747dcf84d5001c96",
+  "conclusion": "Task 8 and phase A not accepted; partial deliverables independently verified",
+  "commands": [
+    {
+      "command": "python -X utf8 -m pytest -q -p no:cacheprovider --basetemp=<isolated acceptance temp> integrations/wenyi/tests",
+      "exitCode": 0,
+      "result": "117 passed in 8.91s",
+      "log": "pytest.txt"
+    },
+    {
+      "command": "python -m ruff check --no-cache integrations/wenyi/src integrations/wenyi/tools integrations/wenyi/tests",
+      "exitCode": 0,
+      "result": "All checks passed",
+      "log": "ruff.txt"
+    },
+    {
+      "command": "go test -mod=readonly ./internal/books -run Test(WorkerHelloReportsFrozenIdentity|WorkerRejectsVersionDrift|FrozenIdentityMatchesPythonConstants|LegacyProjectsOpenAndExportWithoutInlineFidelity)$ -count=1 -v",
+      "exitCode": 0,
+      "result": "PASS, real legacy TXT and EPUB copies plus view/execute and version drift cases",
+      "log": "go-compat.txt"
+    },
+    {
+      "command": "python -X utf8 -m pytest -q -p no:cacheprovider <acceptance>/test_independent_a8.py",
+      "exitCode": 1,
+      "result": "2 valid independent counterexamples failed",
+      "log": "counterexamples.txt"
+    },
+    {
+      "command": "offline replay recorded Q4 responses and compare protected file hashes",
+      "exitCode": 0,
+      "result": "1 aligned, 3 validation_failed; 845 protected paths unchanged",
+      "log": "evidence-audit.json"
+    }
+  ],
+  "freshModelRun": false,
+  "productionBuildRun": false,
+  "raceRun": false,
+  "artifacts": [
+    {
+      "path": "pytest.txt",
+      "bytes": 183,
+      "sha256": "6e53f32abf1637a1cc83dd2fd3153ca1de87e16c68a026ff83b467dd23df4806"
+    },
+    {
+      "path": "ruff.txt",
+      "bytes": 20,
+      "sha256": "a4443afdcfb6d7363adb285762515ccf7cf50473b1a05c20c1a50f6bed4d26b0"
+    },
+    {
+      "path": "go-compat.txt",
+      "bytes": 1342,
+      "sha256": "986dbf67da35ef462794b69f941bc77407b6958930b1ab0e620734f0a77f15d8"
+    },
+    {
+      "path": "counterexamples.txt",
+      "bytes": 4486,
+      "sha256": "b1e13eb3e259a4dfb340f83b039f8643c26f7409c8949c27f696fcb0c2782a39"
+    },
+    {
+      "path": "test_independent_a8.py",
+      "bytes": 3126,
+      "sha256": "e7a16cae3c2c092d0b9201e25e4aa285998d325be3cd65dd6c8152ce241e7c6d"
+    },
+    {
+      "path": "evidence-audit.json",
+      "bytes": 2385,
+      "sha256": "d8d9653ae41928f9f743184ed74e8a22de5d6e1a1e25db28b9b9e17a15a0efff"
+    }
+  ]
+}

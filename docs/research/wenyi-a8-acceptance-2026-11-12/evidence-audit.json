@@ -1,0 +1,77 @@
+{
+  "date": "2026-11-12 Asia/Singapore",
+  "head": "45d3e1dac9d882ed00193d63747dcf84d5001c96",
+  "recorded_responses_replayed": [
+    {
+      "unit": "ch0:tn0_2",
+      "annotation": "tn0_2_annotation_0",
+      "mode": "point",
+      "finish_reason": "stop",
+      "replayed_outcome": "aligned",
+      "reason": null
+    },
+    {
+      "unit": "ch0:tn0_2",
+      "annotation": "tn0_2_fmt_0",
+      "mode": "range",
+      "finish_reason": "stop",
+      "replayed_outcome": "validation_failed",
+      "reason": "marker_count_mismatch"
+    },
+    {
+      "unit": "ch0:tn0_3",
+      "annotation": "tn0_3_annotation_0",
+      "mode": "range",
+      "finish_reason": "stop",
+      "replayed_outcome": "validation_failed",
+      "reason": "target_was_modified"
+    },
+    {
+      "unit": "ch2:tn2_1",
+      "annotation": "tn2_1_annotation_0",
+      "mode": "range",
+      "finish_reason": "stop",
+      "replayed_outcome": "validation_failed",
+      "reason": "marker_count_mismatch"
+    }
+  ],
+  "replayed_summary": {
+    "aligned": 1,
+    "validation_failed": 3
+  },
+  "protected_paths": 845,
+  "changed_protected_paths": [],
+  "artifact_identity": {
+    "app/build/bin/Index-VT.exe": {
+      "bytes": 22104064,
+      "sha256": "de90d83ad39e33599603f063de51bc54f3e3d7e2fe26c5d760de71a17bb9d01a"
+    },
+    "app/go.mod": {
+      "bytes": 2019,
+      "sha256": "b086357a1be50c393901a7241c27933ee8bc2a596aaa6503dd58949583c9764e"
+    },
+    "docs/review-2026-10-17/idle-warning-dark.png": {
+      "bytes": 103087,
+      "sha256": "88aecd8fbfe250180ceaab9fea6c2c18d21823588843c304fb1af35081b53014"
+    },
+    "docs/review-2026-10-17/idle-warning-light.png": {
+      "bytes": 101662,
+      "sha256": "13bfe9303c9774bf8321b81c56d275937519f5ba1e07f66a841dc1c128351f1d"
+    },
+    "docs/review-2026-10-17/workflow-results.json": {
+      "bytes": 2265,
+      "sha256": "2418083afe734882e95818c597cb2e503e0069d4e078ae3407b7876e907f19f2"
+    },
+    "integrations/wenyi/tests/fixtures/p1-complex-epub.epub": {
+      "bytes": 3550,
+      "sha256": "9dc74128e116a42e6788de30ff5a81667c953a9062ab2c054ae8c80b701e2ce1"
+    }
+  },
+  "upstream_diff_patch_lock_match": true,
+  "versions": {
+    "indexvt-wenyi-p0": "0.2.0",
+    "wenyi-core": "1.2.7+indexvt.p0.2",
+    "wenyi-cli": "1.2.7+indexvt.p0.2"
+  },
+  "fresh_model_run": false
+}

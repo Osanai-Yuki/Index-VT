@@ -1,0 +1,22 @@
+=== RUN   TestLegacyProjectsOpenAndExportWithoutInlineFidelity
+=== RUN   TestLegacyProjectsOpenAndExportWithoutInlineFidelity/legacy-txt-011
+=== RUN   TestLegacyProjectsOpenAndExportWithoutInlineFidelity/legacy-epub-011
+--- PASS: TestLegacyProjectsOpenAndExportWithoutInlineFidelity (2.68s)
+    --- PASS: TestLegacyProjectsOpenAndExportWithoutInlineFidelity/legacy-txt-011 (1.33s)
+    --- PASS: TestLegacyProjectsOpenAndExportWithoutInlineFidelity/legacy-epub-011 (1.35s)
+=== RUN   TestWorkerHelloReportsFrozenIdentity
+=== RUN   TestWorkerHelloReportsFrozenIdentity/view
+=== RUN   TestWorkerHelloReportsFrozenIdentity/execute
+--- PASS: TestWorkerHelloReportsFrozenIdentity (2.23s)
+    --- PASS: TestWorkerHelloReportsFrozenIdentity/view (1.13s)
+    --- PASS: TestWorkerHelloReportsFrozenIdentity/execute (1.09s)
+=== RUN   TestWorkerRejectsVersionDrift
+=== RUN   TestWorkerRejectsVersionDrift/worker_version_drift
+=== RUN   TestWorkerRejectsVersionDrift/content_adapter_drift
+--- PASS: TestWorkerRejectsVersionDrift (2.11s)
+    --- PASS: TestWorkerRejectsVersionDrift/worker_version_drift (1.04s)
+    --- PASS: TestWorkerRejectsVersionDrift/content_adapter_drift (1.07s)
+=== RUN   TestFrozenIdentityMatchesPythonConstants
+--- PASS: TestFrozenIdentityMatchesPythonConstants (0.00s)
+PASS
+ok  	indexvt/internal/books	7.038s
