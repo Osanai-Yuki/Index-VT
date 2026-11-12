@@ -1,6 +1,6 @@
 # 项目进度与 Agent 交接
 
-最近接续核对：**2026-11-12（Asia/Singapore）**。最新独立验收见 [Task 8 验收报告](ACCEPTANCE-EPUB-A8-2026-11-12.zh-CN.md) 与 §17，Task 8 未通过。§1–10 保留原交接快照；以实际 Git/文件状态为准。
+最近接续核对：**2026-11-12（Asia/Singapore）**。**两处验收阻塞已在 Wenyi 分支修复并提交，见 §18 和[返修记录](../../Index-VT_GUI-wenyi-p0/docs/research/wenyi-a8-fix-2026-11-12.md)；真实 Q4 Task 8 仍未通过。**修复前独立验收见 §17，原任务见 §16。早期章节保留当时快照，接手时重新核对 Git 与文件状态。
 
 **2026-10-28 GitHub 更新归档见 §9。** §3 的公开截图与文案已形成独立提交；本文件早期章节中的“未提交”保留原快照语义。
 
@@ -144,6 +144,7 @@ Go 主包需要有效 `app/frontenddist/`；缺失时先走完整构建。浏览
 
 | 任务 | Owner / 状态 | 建议修改范围 | 依赖与交付 |
 | --- | --- | --- | --- |
+| F8：提交验收后返修 | Codex `/root` 已完成（2026-11-12，Asia/Singapore） | main 的验收提交与接续；Wenyi `codex/wenyi-p0-core` 的两项修复、回归和文档 | main 验收 dbeb483；Wenyi 修复 4d149fa、4e5d4e8，记录 5757852。130 pytest/Ruff、原两反例及 Go 回归通过；真实 Q4 Task 8 继续开放，其他归档保留 |
 | AC8：独立验收 Task 8 成果 | Codex `/root` 已完成（2026-11-12，Asia/Singapore） | `E:\Code_Projects\Go\Index-VT_GUI` / `main`；验收报告、证据与本文登记；Wenyi 产品源码只读 | 117 项适配器/Ruff、真实 worker/旧项目通过；两条独立反例失败，Task 8 未通过。845 路径保护核对一致；下一步返修 A8-01/A8-02，详见 §17 |
 | S：公开截图收口 | Codex `/root` 已完成（2026-10-28）；提交 `e3d7b5f` | 本文 §3 的九个文件；`E:\Code_Projects\Go\Index-VT_GUI` / `codex/wenyi-local-integration` | 中英文核对、脚本语法、8 项 SHA-256 与图片目视检查完成；下一步按需复用截图 |
 | G-main：仅同步 main | Codex `/root` 验证与归档完成（2026-10-28，Asia/Singapore）；同步状态以 Git ref 为准 | `E:\Code_Projects\Go\Index-VT_GUI` / `main`；快进同步已提交的三笔更新，仅新增本文接续记录 | 最后完成、下一条操作与验证见 §10；其他分支及 P0 未提交实现保持原状 |
@@ -291,3 +292,19 @@ Agent：Codex `/root`；主工作区 `main@51aaac8`；验收源为 Wenyi `codex/
 
 下一条操作：优先返修报告 A8-01/A8-02，并澄清预算重置、unit 尝试与真实请求计数；新模型方案须保持
 有界验收，不降低 fallback=0 和目标不改写条件。本文早期进度继续保留历史语义，本轮未提交、推送或合并。
+
+## 18. 2026-11-12：提交验收后继续返修
+
+Agent：Codex `/root`；用户明确要求提交后继续修复。先在 main 提交验收材料 `dbeb483`，仅包含报告、
+原始证据、独立反例和对应交接段落，其他历史归档改动未混入。
+
+Wenyi 分支 `codex/wenyi-p0-core` 的返修已提交：`4d149fa` 保留部分成功、只重试失败项、共享预算并
+澄清请求统计；`4e5d4e8` 核验导出标签实际 DOM 字符区间；`5757852` 归档本轮结果与回归证据。
+详见[返修记录](../../Index-VT_GUI-wenyi-p0/docs/research/wenyi-a8-fix-2026-11-12.md)。
+
+实际验证：最终 Python 130 passed、Ruff 通过，原始两条独立反例 2 passed；Go 全包、真实 worker
+双模式/版本漂移/常量契约和真实 0.1.1 项目副本打开导出通过。依赖、历史附件、原始项目、模型夹具、
+上游补丁及当前 exe 未改写；本轮只修改认领源码/测试和任务文档，其他未提交内容保留。
+
+没有新真实 Q4、生产构建或 race 执行。**Task 8 仍开放**；下一步对真实 Q4 新适配方案做有界实验，
+不能将本轮两个缺陷关闭写成模型对齐通过。未推送、未合并，现有 exe 仍是 `de90d83a…`。
