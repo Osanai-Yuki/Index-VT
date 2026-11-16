@@ -1,0 +1,61 @@
+{
+  "date": "2026-11-12 Asia/Singapore",
+  "annotation_origin": "Independent explicit source-target span labels, frozen before model runs; not model-generated placements",
+  "cases": [
+    {
+      "id": "name",
+      "source": "林舟打开了门。",
+      "target": "Lin Zhou opened the door.",
+      "item": {
+        "id": "name",
+        "mode": "range",
+        "relation": "format",
+        "source_text": "林舟",
+        "source_start": 0,
+        "source_end": 2
+      },
+      "expected_range": [
+        0,
+        8
+      ],
+      "independent_case": false
+    },
+    {
+      "id": "route",
+      "source": "他们前往山路。",
+      "target": "They headed toward the mountain path.",
+      "item": {
+        "id": "route",
+        "mode": "range",
+        "relation": "internal_link",
+        "source_text": "前往山路",
+        "source_start": 2,
+        "source_end": 6
+      },
+      "expected_range": [
+        5,
+        36
+      ],
+      "independent_case": false
+    },
+    {
+      "id": "heldout",
+      "source": "雨后，红色路标指向河边。",
+      "target": "After the rain, the red sign pointed to the riverside.",
+      "item": {
+        "id": "heldout",
+        "mode": "range",
+        "relation": "format",
+        "source_text": "红色路标",
+        "source_start": 3,
+        "source_end": 7
+      },
+      "expected_range": [
+        16,
+        28
+      ],
+      "independent_case": true
+    }
+  ],
+  "model_sha256": "044b313d29342bd3b2c77cbb64023ca0d209bd9b3247763f9d162767ef2d746a"
+}
