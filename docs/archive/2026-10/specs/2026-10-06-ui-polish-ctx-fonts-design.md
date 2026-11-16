@@ -1,5 +1,7 @@
 # 界面微调五项（历史缩略 / 窄窗布局 / ctx 自定义 / 模式详情 / Archivo 字体）设计
 
+> 历史归档（2026-11-01，Asia/Singapore）。原路径：`docs/superpowers/specs/2026-10-06-ui-polish-ctx-fonts-design.md`。保留当时的事实与结论；相对链接已适配归档位置，当前状态见[进度入口](../../../README.md)。
+
 | | |
 |---|---|
 | **日期** | 2026-10-06 |

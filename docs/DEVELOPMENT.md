@@ -33,7 +33,7 @@ npm --prefix frontend ci
 | `docs/` | Public guides and dated engineering/acceptance records. |
 | `models/`, `thirdparty/`, `logs/` | Local runtime assets and data; excluded from Git. |
 
-`app/frontend/wailsjs/` is another tracked generated bridge copy. It appears redundant with the configured frontend path, but removal is pending a separate regeneration/build check and the maintainer's cleanup approval. Do not replace or delete the active `frontend/wailsjs/` types as a shortcut.
+The redundant `app/frontend/wailsjs/` copy was removed on 2026-11-01 after a full production build in an isolated source copy confirmed that Wails regenerates the active `frontend/wailsjs/` directory. Keep the active declarations/runtime; the configured frontend path is `../frontend`.
 
 ## Production build
 
@@ -141,4 +141,4 @@ Logging is off by default. After enabling it in Settings, restart the app. The l
 
 Keep tests, lockfiles, Windows build resources, font licenses, and active bridge types in source control. Keep dependency folders, generated bundles, executables, model files, user data, and runtime DLLs outside source commits. `.gitignore` prevents accidental additions but does not untrack files already committed.
 
-Before publishing, synchronize version values in `app/main.go`, `app/wails.json`, `frontend/package.json`, and the root package entry in `frontend/package-lock.json`. See [licensing](LICENSING.zh-CN.md), [releases](RELEASING.zh-CN.md), and the [cleanup review](CLEANUP-2026-10-18.md).
+Before publishing, synchronize version values in `app/main.go`, `app/wails.json`, `frontend/package.json`, and the root package entry in `frontend/package-lock.json`. See [licensing](LICENSING.zh-CN.md), [releases](RELEASING.zh-CN.md), and the [archive and cleanup record](ARCHIVE-CLEANUP-2026-11-01.zh-CN.md).

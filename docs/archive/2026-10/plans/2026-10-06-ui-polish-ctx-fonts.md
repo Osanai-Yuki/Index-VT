@@ -1,5 +1,7 @@
 # 界面微调五项 实施计划
 
+> 历史归档（2026-11-01，Asia/Singapore）。原路径：`docs/superpowers/plans/2026-10-06-ui-polish-ctx-fonts.md`。保留当时的事实与结论；相对链接已适配归档位置，当前状态见[进度入口](../../../README.md)。
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** 修掉历史条目缩略失效与模型中心窄窗挤压，新增 ctx 自定义档位（含显存估算与二次确认）、约束模板详情查看，并把 Archivo + Noto Sans SC 子集字体接进界面。

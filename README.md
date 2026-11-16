@@ -134,4 +134,4 @@ To report a problem, include the application version (`Index-VT.exe -version`), 
 
 Original Index-VT code, documentation, and interface assets are available under the **[MIT License](LICENSE)**. Model weights, fonts, dependencies, and runtime binaries retain their respective upstream licenses. See the [licensing guide](docs/LICENSING.zh-CN.md) for scope and distribution details.
 
-Maintainer resources: [release guide](docs/RELEASING.zh-CN.md) · [file cleanup review](docs/CLEANUP-2026-10-18.md).
+Maintainer resources: [release guide](docs/RELEASING.zh-CN.md) · [archive and cleanup record](docs/ARCHIVE-CLEANUP-2026-11-01.zh-CN.md).

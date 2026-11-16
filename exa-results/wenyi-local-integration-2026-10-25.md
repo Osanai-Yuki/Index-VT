@@ -115,7 +115,7 @@ decode 取 server 返回的 `timings.predicted_per_second`；完整请求速度�
 | 32K / 29,561 token | 75.15 | 11.13 秒 |
 | 64K / 60,069 token | 64.76 | 25.80 秒 |
 
-出处：[历史长文档实验 §7.7](../docs/superpowers/specs/2026-10-06-m5-longdoc-feasibility.md)。该文件前半部分记录的是当时的旧实现，不能当作今天的功能清单。
+出处：[历史长文档实验 §7.7](../docs/archive/2026-10/specs/2026-10-06-m5-longdoc-feasibility.md)。该文件前半部分记录的是当时的旧实现，不能当作今天的功能清单。
 
 **本机规划值：**小输入约 85–88 token/s；真实较长输入按 8K–32K 的约 75–84 token/s 估算，64K 接近填满时约 65 token/s。是否热降频、后台 GPU 占用、是否回落 CPU、实际输入长度和量化都会影响结果；Q8、CPU 模式及额外通用模型本轮未测。
 

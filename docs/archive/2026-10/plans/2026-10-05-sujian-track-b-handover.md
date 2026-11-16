@@ -1,5 +1,7 @@
 # Track B 前端地基 · 完成报告与 Track C 交接清单（2026-10-05）
 
+> 历史归档（2026-11-01，Asia/Singapore）。原路径：`docs/superpowers/plans/2026-10-05-sujian-track-b-handover.md`。保留当时的事实与结论；相对链接已适配归档位置，当前状态见[进度入口](../../../README.md)。
+
 Track B 全部 10 个 Task 完成，`npm run verify:all`（九道门禁）exit 0。本文件是计划
 `2026-10-04-sujian-track-b-frontend-foundation.md` Task 2.10 Step 5 要求的交接清单，
 Track C（页面重写）开工前应通读。
