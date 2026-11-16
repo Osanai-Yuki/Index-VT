@@ -1,0 +1,32 @@
+{
+  "E:\\Code_Projects\\Go\\Index-VT_GUI-wenyi-p0\\app\\go.mod": {
+    "sha256": "b086357a1be50c393901a7241c27933ee8bc2a596aaa6503dd58949583c9764e",
+    "bytes": 2019,
+    "matches_original": true
+  },
+  "E:\\Code_Projects\\Go\\Index-VT_GUI-wenyi-p0\\app\\go.sum": {
+    "sha256": "34eecd1e6b87b6f200af859af35c0792ef7687e86d5786c072b40c267dc68f43",
+    "bytes": 12820,
+    "matches_original": true
+  },
+  "E:\\Code_Projects\\Go\\Index-VT_GUI-wenyi-p0\\app\\build\\bin\\Index-VT.exe": {
+    "sha256": "de90d83ad39e33599603f063de51bc54f3e3d7e2fe26c5d760de71a17bb9d01a",
+    "bytes": 22104064,
+    "matches_original": true
+  },
+  "E:\\Code_Projects\\Go\\Index-VT_GUI-wenyi-p0\\docs\\review-2026-10-17\\idle-warning-dark.png": {
+    "sha256": "88aecd8fbfe250180ceaab9fea6c2c18d21823588843c304fb1af35081b53014",
+    "bytes": 103087,
+    "matches_original": true
+  },
+  "E:\\Code_Projects\\Go\\Index-VT_GUI-wenyi-p0\\docs\\review-2026-10-17\\idle-warning-light.png": {
+    "sha256": "13bfe9303c9774bf8321b81c56d275937519f5ba1e07f66a841dc1c128351f1d",
+    "bytes": 101662,
+    "matches_original": true
+  },
+  "E:\\Code_Projects\\Go\\Index-VT_GUI-wenyi-p0\\docs\\review-2026-10-17\\workflow-results.json": {
+    "sha256": "2418083afe734882e95818c597cb2e503e0069d4e078ae3407b7876e907f19f2",
+    "bytes": 2265,
+    "matches_original": true
+  }
+}

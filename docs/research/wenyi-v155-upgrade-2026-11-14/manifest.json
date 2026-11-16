@@ -1,0 +1,71 @@
+{
+  "candidate_commit": "329ec0a46ca503a830a2050927df54052ef2275c",
+  "base_commit": "5757852505f4e40d668fa649371903a4045c0aca",
+  "formal_runtime_changed": false,
+  "task8_complete": false,
+  "candidate_bundle": {
+    "path": "E:\\Code_Projects\\Go\\Index-VT_GUI\\.tmp-wenyi-upgrade-20261114\\candidate.bundle",
+    "bytes": 7894250,
+    "sha256": "52d876c069143317b0705153aaa6eacf8f19e9033eff9c57512dabdc26d859e0"
+  },
+  "files": {
+    "adapter-final-02.log": {
+      "bytes": 183,
+      "sha256": "a50fccbbd0d4217f153f23e1a2b8e99eb5740e4fc02d955099aa621f0cbd8520"
+    },
+    "adapter.patch": {
+      "bytes": 34995,
+      "sha256": "9ac78428d0fa9e500890a76add98f5072cd3914595b97b986cf82448e264ecfd"
+    },
+    "core-annotation.log": {
+      "bytes": 101,
+      "sha256": "43b418c885f5a5e1c926f0b2f7422d6ebfbf92add026efcf0f54d020d94fac91"
+    },
+    "formal-protection.json": {
+      "bytes": 1368,
+      "sha256": "3ba54d330af23b15fa6c40b1a6e2fe6ef57036b9911cd05342936ba7236a6daf"
+    },
+    "go-compat-final.log": {
+      "bytes": 1515,
+      "sha256": "97d10e206dae4145280caf5820aeeca5c7161052a2d26acf5bac3775580f25a9"
+    },
+    "README.md": {
+      "bytes": 6035,
+      "sha256": "347253a7bda94adba0287730c2b7b3e22db3c6633f1e2ba2d02737633685dce0"
+    },
+    "release-guards-recheck.log": {
+      "bytes": 115,
+      "sha256": "f45c48c759e5f24ef8cc5c582dd23837b5da31d7b46c45e6b357110fe40e2417"
+    },
+    "upstream-full-trace.log": {
+      "bytes": 586460,
+      "sha256": "acabadbb61f54c0544b1f78ff92ded540b129ec510bbe323e2117695ba4e60af"
+    },
+    "validation-03\\gold.json": {
+      "bytes": 1599,
+      "sha256": "003a421fe343908c482e45f068bf47e6b62c1ece5c7263d5122be127dfa1d352"
+    },
+    "validation-03\\pytest.log": {
+      "bytes": 184,
+      "sha256": "d6398b7e868837ffd1e50112d377524ed84c8d3e2a04ebae5adb56e72b5dbcac"
+    },
+    "validation-03\\results.json": {
+      "bytes": 15630,
+      "sha256": "501ed829daacfb4fbe21505a03d03278d34ab20b31ae009814d5213a8d606a21"
+    },
+    "validation-03\\ruff.log": {
+      "bytes": 19,
+      "sha256": "82b3e6a6c090a57601d22943bd23fca9218d1031dbe5a7b754092f9a156b4f18"
+    },
+    "validation-03\\runner.py": {
+      "bytes": 9574,
+      "sha256": "51fdee5bf930588c08cdf5fdeac32404db8bd1d70743eecf274dc33f4f4fee49"
+    }
+  },
+  "restore_drill": {
+    "directory": "E:/Code_Projects/Go/Index-VT_GUI/.tmp-wenyi-upgrade-20261114/restore-check",
+    "candidate_commit_matches": true,
+    "working_tree_clean": true,
+    "scope": "integration source only; upstream, venv, models and databases excluded"
+  }
+}

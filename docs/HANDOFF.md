@@ -6,7 +6,7 @@
 
 **最新 main 同步见 §10。** §8–9 保留各自执行时的分支与推送范围；本次用户明确要求只更新 `main`，其他分支和 worktree 不在修改范围。
 
-**当前主线：已有 Windows 翻译应用处于开发预览阶段；Wenyi P0 核心已在隔离分支实现并完成小样本链路验证，产品 GUI / Go 接线仍待 P1。** 上游全量回归有一项并发顺序断言未通过，边界见 §8。公开截图与说明已形成独立提交，main 同步见 §10。
+**2026-10-28 主线快照：已有 Windows 翻译应用处于开发预览阶段；Wenyi P0 核心已在隔离分支实现并完成小样本链路验证，当时产品 GUI / Go 接线仍待 P1。** 当时上游全量回归有一项并发顺序断言未通过，边界见 §8。公开截图与说明已形成独立提交，main 同步见 §10；后续分支变化见 §11。
 
 ## 1. Git 与协作位置
 
@@ -37,7 +37,7 @@
 | 翻译质量 Harness | [可行性报告](research/translation-quality-harness-feasibility-2026-10-18.md)、[24 条诊断输入](research/translation-quality-pilot-cases.json) | 尚未实现并测量报告中的新流水线；诊断集不能当独立测试集 |
 | Wenyi 接入 | [方案](../exa-results/wenyi-local-integration-2026-10-25.md)、[探针](../scripts/wenyi-model-probe.py)、[原始结果](research/wenyi-model-probe-2026-10-25.json)已提交 | 尚未运行真实 Wenyi Core 流水线；worker、网关、持久项目、书籍 UI 与 EPUB 往返均未实现 |
 
-历史 M2–M5 的功能实现不能直接等同于 M6 发布验收完成。[10-08 状态报告](项目状态报告-2026-10-08.md)、[10-09 限制台账](已知限制清单-2026-10-09.md)、忽略目录中的旧计划保留为历史依据；当前判断需要结合 10-17 后续修复、10-18 提交和实际源码。
+历史 M2–M5 的功能实现不能直接等同于 M6 发布验收完成。[10-08 状态报告](archive/2026-10/status/项目状态报告-2026-10-08.md)、[10-09 限制台账](archive/2026-10/status/已知限制清单-2026-10-09.md)、忽略目录中的旧计划保留为历史依据；当前判断需要结合 10-17 后续修复、10-18 提交和实际源码。
 
 ## 3. 本轮开始时的未提交断点：公开截图与文案
 
@@ -144,8 +144,18 @@ Go 主包需要有效 `app/frontenddist/`；缺失时先走完整构建。浏览
 
 | 任务 | Owner / 状态 | 建议修改范围 | 依赖与交付 |
 | --- | --- | --- | --- |
+| U155：升级 Wenyi 并验证 | Codex `/root` 已完成隔离评估（2026-11-14，Asia/Singapore） | main 的脚本/报告；独立仓库候选 `329ec0a`；正式 Wenyi 分支仍 `5757852` | 迁移及兼容专项通过；真实 Q4 gold 0/3，未切正式运行时，Task 8 开放；详见 §20 |
+| AUTO8：自动执行脚本验收 | Codex `/root` 脚本已执行，真实阶段待资源空闲（2026-11-12，Asia/Singapore） | main；自动验收脚本、独立标注夹具、本轮结果与本文；Wenyi 源码保持 | 130 pytest/Ruff 通过；eurotrucks2 占用，exit 2/resource_blocked，未执行真实模型。下一步释放资源后用新目录重跑，见 §19 |
 | F8：提交验收后返修 | Codex `/root` 已完成（2026-11-12，Asia/Singapore） | main 的验收提交与接续；Wenyi `codex/wenyi-p0-core` 的两项修复、回归和文档 | main 验收 dbeb483；Wenyi 修复 4d149fa、4e5d4e8，记录 5757852。130 pytest/Ruff、原两反例及 Go 回归通过；真实 Q4 Task 8 继续开放，其他归档保留 |
 | AC8：独立验收 Task 8 成果 | Codex `/root` 已完成（2026-11-12，Asia/Singapore） | `E:\Code_Projects\Go\Index-VT_GUI` / `main`；验收报告、证据与本文登记；Wenyi 产品源码只读 | 117 项适配器/Ruff、真实 worker/旧项目通过；两条独立反例失败，Task 8 未通过。845 路径保护核对一致；下一步返修 A8-01/A8-02，详见 §17 |
+| A8：布置真实 Q4 对齐修复 | Codex `/root` 已完成（2026-11-09，Asia/Singapore） | `E:\Code_Projects\Go\Index-VT_GUI` / `main`；本交接、下一轮任务文档与旧指示纠错；Wenyi worktree 只读 | 五笔新提交、真实失败和源码已核对，Task 8 的诊断、结果型重试、验收反例及有界适配任务见 §16；本轮未执行实现或模型验证 |
+| M：核对 go.mod 回退请求 | Codex `/root` 核对完成（2026-11-09，Asia/Singapore） | `E:\Code_Projects\Go\Index-VT_GUI` / `main`；本文登记，Wenyi worktree 只读核对 | 当时只有 LF/CRLF 差异，用户后续报告已按原字节恢复；当前 SHA-256 与历史 b086357a… 相同，无需再回退，本轮未改 go.mod |
+| V：EPUB 阶段 A 身份版本与下一步指示 | Codex `/root` 已完成（2026-11-09，Asia/Singapore） | `E:\Code_Projects\Go\Index-VT_GUI` / `main`；本文、下一步执行指示、原指南更新与新版本地恢复快照；其余 worktree 只读 | 确认 `0.2.0` 运行时握手方案；旧 `0.1.1` 项目需独立回归；现有测试产物与快照边界、接续顺序见 §15。不执行产品实现或构建 |
+| H：可恢复性核对与下一步交接 | Codex `/root` 已完成（2026-11-09，Asia/Singapore） | `E:\Code_Projects\Go\Index-VT_GUI` / `main`；本文、接续指南、本地恢复快照；其他 worktree 只读 | 分支/工作区状态、现场与恢复边界见 §14 和接续指南；下一步按用户要求续作阶段 A；未提交或推送 |
+| I：剩余工作与存储盘点 | Codex `/root` 已完成（2026-11-09，Asia/Singapore） | `E:\Code_Projects\Go\Index-VT_GUI` / `main`；本文登记，三个 worktree 与资产只读检查 | 已核对分支断点、目录体积与模型硬链接；结论见 §13，未删除资产。下一步按用户选择逐项处理，先核对复现需求和链接 |
+| A：历史文档归档与重复文件处理 | Codex `/root` 已完成（2026-11-01，Asia/Singapore） | main / `main` 与 Wenyi worktree / `codex/wenyi-p0-core`；历史文档、引用与旧桥接/重复临时图 | 已归档 13/16 份文档，处理 12 个旧生成文件与两张重复 PNG；隔离构建、374 个文档链接及 893 个保护哈希通过。下一步用户处理四个旧截图目录；原开发断点保留，未提交/推送 |
+| P：按分支整理进度与清理建议 | Codex `/root` 已完成（2026-11-01，Asia/Singapore） | `E:\Code_Projects\Go\Index-VT_GUI` / `main`；`AGENTS.md`、本文、`docs/README.md`、`docs/PROJECT-STATUS-2026-11-01.zh-CN.md`；其他 worktree 只读 | 四分支进度和逐文件清理建议已交付；44 个本地链接与 diff 空白检查通过；下一步在 W 校正 EPUB 实施状态，未解决项见 §11；原有 C 行及其他 worktree 保留，未删除、提交或推送 |
+| C：Codex 子代理模型设置 | Codex `/root` 已完成（2026-10-30，Asia/Singapore） | `E:\Code_Projects\Go\Index-VT_GUI` / `main`；本文及用户级 `C:\Users\Hanari\.codex\config.toml` | 已设置子代理默认模型 `gpt-6.1-terra`、推理强度 `high`，解析核对通过且保留其他配置；下一步在新会话按需使用。显式模型覆盖优先；主代理及独立执行任务不会据此自动切换。未运行应用测试，无产品代码改动 |
 | S：公开截图收口 | Codex `/root` 已完成（2026-10-28）；提交 `e3d7b5f` | 本文 §3 的九个文件；`E:\Code_Projects\Go\Index-VT_GUI` / `codex/wenyi-local-integration` | 中英文核对、脚本语法、8 项 SHA-256 与图片目视检查完成；下一步按需复用截图 |
 | G-main：仅同步 main | Codex `/root` 验证与归档完成（2026-10-28，Asia/Singapore）；同步状态以 Git ref 为准 | `E:\Code_Projects\Go\Index-VT_GUI` / `main`；快进同步已提交的三笔更新，仅新增本文接续记录 | 最后完成、下一条操作与验证见 §10；其他分支及 P0 未提交实现保持原状 |
 | G：GitHub 更新 | Codex `/root` 检查与归档完成（2026-10-28）；同步范围见 §9 | 当前工作区 / `codex/wenyi-local-integration`；S 的九个文件及 `AGENTS.md`、本文、`docs/README.md`，按任务分开提交 | 用户已授权提交并推送；已获取远端与检查差异，保留其他 worktree 的未提交工作；远端最终状态以 Git ref 为准 |
@@ -274,6 +284,138 @@ Agent：Codex `/root`；工作目录 `E:\Code_Projects\Go\Index-VT_GUI`，目标
 不能跨重启恢复的边界不变。模型、数据库、运行依赖和历史验收证据均保留。
 本次不创建标签、Release 或程序包，不推送其他分支。
 
+## 11. 2026-11-01：按分支盘点与文件整理建议
+
+Agent：Codex `/root`；工作目录 `E:\Code_Projects\Go\Index-VT_GUI` / `main@51aaac8`。
+本次其他 worktree 只读，没有派发子 agent。
+
+**最后完成：** 核对四个本地分支、三个 worktree 的真实状态与提交差异，读取 P1 最终验收、P2 质量
+报告及最新 EPUB 未提交改动；交付 [项目分支进度与文件整理建议](PROJECT-STATUS-2026-11-01.zh-CN.md)。
+
+- `main@51aaac8`：应用源码仍是公开预览基线；开始时只有本文 C 行原有修改，已保留。
+- `codex/wenyi-local-integration@ee412bc`：已提交内容全在 main；没有独立绑定的 worktree。
+- `codex/wenyi-integration-design@6eb07c4`：有一份未提交方案修订，不能当重复文档直接删除。
+- `codex/wenyi-p0-core@60bfe1b`：相对 main 为 14 笔独有提交 / 缺 main 3 笔；P0/P1 和 P2 质量增量
+  已提交，P1 最终验收报告结论为通过。当前另有 12 个修改、5 个未跟踪文件，包含 EPUB 阶段 A
+  的实现/测试；部分入口仍误写“尚未实现 / 仅 config.yaml”，需要在该分支继续校正。
+- 在线 `git ls-remote --heads origin` 只返回 `main@51aaac8`；本地
+  `origin/codex/wenyi-local-integration` 已是过期跟踪引用，本次未 prune 或改变 ref。
+
+**本次修改范围：** `AGENTS.md`、本文、`docs/README.md`、新盘点报告；未提交、未推送，未删除或搬移文件。
+W 当前生产 exe 仍匹配 P1 `7f183794…`，P2 Go/React 质量面板后尚未重建；不能把该 exe 当 P2 成品。
+
+**实际验证与边界：** Git/文件/引用核对；M/W 两份 exe SHA-256 核对；两张临时截图与公开图哈希相同，
+但 metadata 不同；`fsutil hardlink list` 确认旧截图试验的模型及一项大运行库与主目录共享硬链接，
+逻辑目录体积不能当可释放空间。四份文档 44 个本地链接存在，`git diff --check` 退出码 0，
+新报告无行尾空白。未重新运行应用测试、模型或构建，旧验收结果保持历史语义。
+
+**下一条可执行操作：** 在 Wenyi worktree 更新当前进度表和阶段 A 实施状态；旧计划、暂停记录和验收
+资料先在索引中归为历史，保持引用路径。清理候选按盘点报告逐项处理，不把建议当已执行清理。
+
+**未解决：** EPUB 阶段 A/B、独立发行包、专业盲评、完整 race/干净 Windows 验收；历史上游并发顺序
+断言仍持续观察。原字幕/长文档仅会话内恢复；用户资产、运行依赖与历史证据继续保留。
+
+## 12. 2026-11-01：历史文档归档与重复文件处理
+
+Agent：Codex `/root`；main 与 Wenyi worktree，分支未切换。用户明确要求归档历史文档、处理重复文件，
+四个旧截图试验目录由用户亲自处理；本节为 §11 盘点后的新一轮实际执行。
+
+**最后完成：** main 13 份、Wenyi 16 份历史状态/规格/计划/交接移入各自 `docs/archive/2026-10/`，
+修正相对链接、活动导航和旧进度提示；Wenyi 的三份 P1 旧入口保留短跳转，不改写验收附件。
+main/Wenyi 各移除六个旧桥接生成文件；main 删除两张哈希与公开图相同的临时 PNG，metadata 保留。
+实际文件清单、归档映射、删除前哈希和旧截图完整路径见[执行记录](ARCHIVE-CLEANUP-2026-11-01.zh-CN.md)
+及[归档索引](archive/README.md)。
+
+**实际验证：** main 已提交源码隔离副本中移除旧桥接后，根目录 `node scripts/build.mjs` 完整构建退出 0；
+Wails 只生成有效 `frontend/wailsjs/`，旧目录六文件未再生成。两分支构建脚本/配置相同，源码无旧目录引用。
+本轮未重新验收 Wenyi 功能或重建原生产 exe。893 个受保护文件 SHA-256 一致；四个旧截图试验目录
+245 个文件的路径、大小、修改时间和属性清单一致。原先 C 行、未提交 EPUB 源码/测试、历史验收原件保留。
+29 份归档文档的代码示例与原提交一致；62 份修改/新增 Markdown 的 374 个本地链接无缺失，
+本轮范围 `git diff --check` 通过。Wenyi 全树另有既存上游补丁的五处行尾空白，本轮未修改该补丁。
+
+**下一条操作：** 用户按执行记录中的四条路径自行处理旧截图试验目录；Wenyi 接手者核对 Git 后继续阶段 A。
+**未解决：** EPUB 阶段 A/B、独立发行、完整 race/干净 Windows、专业盲评。未提交、推送、合并或删分支。
+
+## 13. 2026-11-09：剩余工作与存储盘点
+
+Agent：Codex `/root`；主工作区 `main@51aaac8`，Wenyi `codex/wenyi-p0-core@60bfe1b`；分支与未提交断点
+仍在。**最后完成：** 只读核对三 worktree 的 Git 状态、Wenyi 进度、目录逻辑大小与关键硬链接；未运行
+应用测试、真实模型或构建，未删除或移动任何文件。本轮仅在本文登记。
+
+- 待完成：Wenyi EPUB 阶段 A 未提交实现的继续开发、Go/前端报告联动与真实验证；阶段 B 复杂结构、
+  独立运行时发行包及干净 Windows 验收、质量专业盲评、完整 race/原生场景；P3 与原字幕/文档跨重启恢复
+  是后续需求，不能写成已完成。两处工作区的归档与重复文件改动也尚未提交。
+- main `models/` 约 3.63 GiB（三个 Q4 模型），`thirdparty/llama-server/` 约 0.69 GiB 是运行资源；
+  `thirdparty/_staging/` 约 1.72 GiB，含旧 CUDA 下载压缩包和解压文件，内部 `.mimosa/` 保留。
+  两个 zip 共 655,253,217 B，逐个 `fsutil hardlink list` 均只有自身路径，可在确认无需旧版本与重现后
+  单独考虑删除。`frontend/node_modules/` 约 137 MiB，可重装但会影响构建。
+- Wenyi 的多个 `.tmp-wenyi-p1*` 目录报告十余 GiB 逻辑大小，包含模型硬链接，不可按求和估算可释放空间。
+  Q8 的三个路径共享一个约 1.93 GiB 文件，全部链接都删除才可能释放该文件的空间，且会失去现有 Q8 样本；
+  Q4 Translate 和 Nailong 分别有 22、10 个硬链接，删除主工作区单一链接并不释放相应容量。Q8 及历史日志
+  在决定清理前须确认质量复验与证据保留；`.tmp-wenyi-p0/` 含当前开发运行时和上游源码，保留。
+- 前述四个旧截图试验目录本轮检查均不存在；`.tmp-readme-capture/current-preview/` 仍有独特 metadata。
+  未对该父目录及用户资产执行清理。
+
+**下一条操作：** 用户选择具体清理目标后，再核对硬链接、活动任务、证据与绝对路径；继续开发则先核对
+Wenyi 未提交实现并按阶段 A 计划接续。**未解决：** 完整物理占用和实际可释放字节没有逐文件核算；
+已列大小为文件长度或目录逻辑总和，硬链接与文件系统分配会影响实际释放空间。
+
+## 14. 2026-11-09：可恢复性核对与下一步交接
+
+Agent：Codex `/root`；当前 `main@51aaac8`；Wenyi `codex/wenyi-p0-core@60bfe1b`；设计分支 `6eb07c4`。
+**最后完成：** 线上只读查询 GitHub 返回 main `51aaac8`；三处 worktree 均有未提交工作，另有 Wenyi
+上游检出五个未提交文件。详细基线、历史测试边界、任务 1–8 断点及恢复步骤见
+[下一步交接与恢复指南](NEXT-HANDOFF-2026-11-09.zh-CN.md)。
+
+**恢复快照：** `.tmp-recovery-snapshot-20261109/` 包含四分支 Git bundle、固定上游 bundle、未提交和
+未跟踪文件 ZIP、清单与恢复脚本；已在新隔离目录演练并逐项核对文件哈希。此快照仅在本机同一磁盘，
+不包含模型、数据库、运行依赖、venv 和大部分历史临时证据；不能当独立异地备份。用户配置在本地包内。
+
+**实际验证：** 两个 Git bundle 验证；上游 diff、工作区补丁及 lock 的 SHA-256 一致；现有 venv
+adapter `0.2.0` / Core、CLI `1.2.7+indexvt.p0.2`。恢复演练只在新目录执行；本轮未运行应用测试、
+真实模型或构建。历史上游 1521/10 发生在 bootstrap 前，不能当成本轮结果。
+
+**下一条操作：** 用户如要求继续 EPUB 开发，先读新指南并检查真实 Git 状态，保留已有 Task 1–3 代码，
+复验后继续 Task 4–8；保存和同步改动时按任务范围处理。**未解决：** 当前更改与指南尚未提交，
+独立备份、阶段 A 验收、阶段 B、发行包、专业盲评和完整 race/干净 Windows 仍待处理。
+
+## 15. 2026-11-09：EPUB 身份版本修复后的指示
+
+Agent：Codex `/root`；`E:\Code_Projects\Go\Index-VT_GUI` / `main@51aaac8`；Wenyi worktree 只读。
+**最后完成：** 核对 `protocol.go` 中未提交的 `ContentAdapterVersion = "0.2.0"`、worker hello 与
+`Project.verify` 旧版本兼容逻辑，给出[阶段 A 下一步执行指示](NEXT-INSTRUCTIONS-2026-11-09.zh-CN.md)。
+版本修复符合当前规格与严格握手契约；旧 `0.1.1` 项目打开/导出及 `not_applicable` 仍需端到端证据。
+
+**复验来源：** 用户转述上游 `1521 passed / 10 skipped`、适配器 98 passed、Ruff、Go 全量、前端各项及
+workflows 20/20 通过；本轮仅检查源码、工作区、历史哈希与备份状态，没有重跑这些测试或构建。
+最近的 Go 版本修复、两个测试的导入顺序变化及三份历史验收文件的字节变化不在 §14 旧快照内。
+旧快照保留，新增 `.tmp-recovery-snapshot-20261109-v2/` 保存本轮文件状态，隔离恢复演练与哈希核对通过；
+仍在同一磁盘，不含模型/数据库/venv/绝大多数历史临时结果。
+
+**下一条操作：** 将本指示交给后续执行者，先保全复验输出并恢复已核实的历史证据，补握手/旧项目回归，
+再完成 Task 4–8 和有保护的生产构建。此前生成的 exe 如使用升级后的 worker 会发生身份不匹配，须同时
+考虑旧 worker/Core 环境。**未解决：** 真正的旧项目端到端兼容、EPUB 阶段 A、发行包及独立异地备份；
+本任务未改产品代码、未提交、推送或合并。
+
+## 16. 2026-11-09：五笔阶段 A 提交后的 Task 8 安排
+
+Agent：Codex `/root`；main / `51aaac8`，Wenyi worktree 只读。最后完成：核对 Wenyi HEAD `46cff6f` 和
+五笔提交、失败报告、门禁/旧项目证据、当前对齐与验证器代码，交付 [Task 8 修复任务](TASK-EPUB-A8-ALIGNMENT-2026-11-09.zh-CN.md)。
+阶段 A Task 1–7 已提交；真实 Q4 仍为 degraded、受支持格式/内链均 fallback，Task 8 未通过。
+
+本轮发现两个应先处理的边界：上游校验失败返回 fallback 对象，当前适配器只对异常重试；验证器在包含
+链接自身的 DOM 段落里寻找标签，不能证明标签来自冻结 target。任务要求先补诊断与假阳性反例，再做最多
+两类有界本地适配实验，原 fixture、目标不可改写、fallback=0 判据不变；无法通过则保留失败并继续开放 Task 8。
+
+实际只读核对：历史三附件 SHA-256 均已恢复；light 完整哈希为
+`13bfe9303c9774bf8321b81c56d275937519f5ba1e07f66a841dc1c128351f1d`，前文误截短的值已更正。
+Wenyi exe 为 `de90d83ad39e33599603f063de51bc54f3e3d7e2fe26c5d760de71a17bb9d01a`、22,104,064 B；
+go.mod 与历史原始 CRLF 哈希 `b086357a1be50c393901a7241c27933ee8bc2a596aaa6503dd58949583c9764e` 一致，无暂存改动。
+门禁、旧项目验证结论引用已提交记录，本轮没有重跑应用测试、真实 Q4 或构建。
+
+下一条操作：在 Wenyi 分支更新现场保护快照、认领 A8 并按新任务先做最小诊断。保留已披露的混合文档提交，
+不重写历史，其他 worktree 的未提交归档/配置继续保留。本轮只改 main 的交接/任务文档，未提交、推送或合并。
+
 ## 17. 2026-11-12：Task 8 成果独立验收
 
 Agent：Codex `/root`；主工作区 `main@51aaac8`；验收源为 Wenyi `codex/wenyi-p0-core@45d3e1d`。
@@ -308,3 +450,35 @@ Wenyi 分支 `codex/wenyi-p0-core` 的返修已提交：`4d149fa` 保留部分�
 
 没有新真实 Q4、生产构建或 race 执行。**Task 8 仍开放**；下一步对真实 Q4 新适配方案做有界实验，
 不能将本轮两个缺陷关闭写成模型对齐通过。未推送、未合并，现有 exe 仍是 `de90d83a…`。
+
+## 19. 2026-11-12：自动脚本执行，真实阶段资源受限
+
+Agent：Codex `/root`。用户要求自动执行建议的脚本验收，新增 `scripts/verify-wenyi-a8.py` 及三份独立
+源文/译文 gold 标注；保存运行代码副本、原始日志和哈希。最新源为 Wenyi `5757852`。
+本轮最终执行离线适配器 130 passed / Ruff 通过、受保护文件不变。检测到用户 `eurotrucks2.exe`，GPU
+28% / 615 MiB，脚本退出 2，状态 resource_blocked；未运行 gold 的真实模型调用或两次新书验证。
+
+证据和精确重跑命令见[自动执行记录](research/wenyi-a8-auto-2026-11-12/README.md)。下一条操作：
+等待用户主动释放资源，使用新结果目录重跑脚本。该脚本不自动修改对齐协议；无法通过时保留失败，
+阅读器走查保持 not_run。Task 8 仍开放。本轮没有修改产品代码、提交、推送或合并。
+
+## 20. 2026-11-14：Wenyi v1.5.5 隔离升级与真实 Q4 验证
+
+Agent：Codex `/root`；main `1ad4bcc`，正式 Wenyi `5757852`。用户授权升级并验证；隔离目录
+`.tmp-wenyi-upgrade-20261114/integration-root` 已迁移至 adapter 0.3.0 / Core、CLI
+`1.5.5+indexvt.p0.3`，上游固定 `7217eaaef1bd401cd37fe06c849051e082e9a502`。
+
+最后完成：接入测试 132 passed / Ruff 通过、上游注解专项 55 passed、Go/worker 身份契约及真实
+0.1.1 TXT/EPUB、0.2.0 EPUB 副本打开导出通过。上游完整测试为 2790 passed / 8 failed / 24 skipped；
+8 项 Bash/MSYS 启动环境错误在允许启动 Bash 的环境中逐项复验通过，未改断言，不计为单次完整绿灯。
+
+真实 Q4 在空闲资源下使用冻结模型/gold运行：**0/3，gold_failed**。两项返回错误引文而 fallback，
+一项整句范围机械对齐但不符合独立短语范围。按预算终止；新书两次闭环与阅读器走查未运行。
+正式源码/venv/exe/历史三附件未改写，Task 8 仍开放；本轮无新版生产构建、前端全套、Go 全包或 race。
+
+候选独立提交 `329ec0a46ca503a830a2050927df54052ef2275c` 与完整源码 bundle 已验证；主工作区报告/
+脚本/接续记录尚未提交，保留此前无关归档改动。详见[升级验证与恢复说明](research/wenyi-v155-upgrade-2026-11-14/README.md)
+和[压缩接续摘要](UPGRADE-CHECKPOINT-2026-11-14.zh-CN.md)。无推送或合并。
+
+下一条操作：以报告中的候选和失败响应为基线，选择一种有界对齐模型适配方案；先过独立 gold，
+再做两轮新书验证与阅读器走查。整体采用新版前补全新版应用门禁，不能据本轮单测结果关闭 Task 8。
