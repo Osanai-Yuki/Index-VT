@@ -18,6 +18,8 @@ logs/
 .playwright-mcp/
 .tmp-*
 *.log
+# 本机 Wenyi 运行配置（上游默认云端预设），不入库
+/config.yaml
 
 # 工具私有目录（属用户资产：不纳入版本控制，也不删除文件）
 .mimosa/
