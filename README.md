@@ -122,7 +122,7 @@ I am continuing to test native Windows workflows and translation quality on repr
 - Homura's syllable count and the displayed GPU-memory estimates are approximate; neither is a hardware or output guarantee.
 - Real IME input, unusual display scaling, interrupted downloads, low disk space, CPU performance, and driver/OOM recovery still need broader acceptance testing.
 
-Dated test results and engineering notes are indexed in [docs/README.md](docs/README.md), with the scope and limitations of each check recorded alongside the results.
+See the [documentation index](docs/README.md) for build, testing, release, and licensing guides.
 
 ## Feedback
 
@@ -134,4 +134,4 @@ To report a problem, include the application version (`Index-VT.exe -version`), 
 
 Original Index-VT code, documentation, and interface assets are available under the **[MIT License](LICENSE)**. Model weights, fonts, dependencies, and runtime binaries retain their respective upstream licenses. See the [licensing guide](docs/LICENSING.zh-CN.md) for scope and distribution details.
 
-Maintainer resources: [release guide](docs/RELEASING.zh-CN.md) · [archive and cleanup record](docs/ARCHIVE-CLEANUP-2026-11-01.zh-CN.md).
+Maintainer resource: [release guide](docs/RELEASING.zh-CN.md).

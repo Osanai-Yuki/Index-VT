@@ -14,7 +14,7 @@ The interface embeds modified/subset font files. Keep the following complete lic
 | Noto Sans SC | Copyright 2014–2021 Adobe; Reserved Font Name: Source | [OFL-NotoSansSC.txt](frontend/public/licenses/OFL-NotoSansSC.txt) |
 | Geist Mono | Copyright 2024 The Geist Project Authors | [OFL-GeistMono.txt](frontend/public/licenses/OFL-GeistMono.txt) |
 
-All three are distributed under the **SIL Open Font License 1.1**. Font subsetting/modification has its own naming and notice requirements; see the [official OFL text](https://openfontlicense.org/open-font-license-official-text/). Do not delete font license files as development residue. The [local font report](docs/research/font-license-verification-2026.md) records how these assets were made.
+All three are distributed under the **SIL Open Font License 1.1**. The [official OFL text](https://openfontlicense.org/open-font-license-official-text/) describes the naming and notice requirements for font subsetting and modification.
 
 ## Application libraries
 

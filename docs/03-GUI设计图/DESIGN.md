@@ -104,8 +104,7 @@ soft 底（badge 背景 / 选中行底）：light 用 `color-mix(in srgb, <token
   换的理由**不是授权**（三份本来就都是 OFL 1.1，见下），而是视觉口径：Public Sans 是 USWDS 委托设计的中立
   Grotesque，比 Archivo 更贴近瑞士国际主义对「无性格、只承担信息」的要求。
   **换字体的授权收益为零**——OFL→Apache 多一条 NOTICE 义务，OFL→厂商 EULA 义务更重；真正的收益是
-  「许可证确实随产物分发 + 保留字体名逐份核过」这两件可证明的事。完整论证见
-  `docs/research/font-license-verification-2026.md`。
+  「许可证确实随产物分发 + 保留字体名逐份核过」这两件可证明的事。随附声明见根目录 `THIRD_PARTY_NOTICES.md`。
 - **Inter 已弃用并移出仓库**（2026-10-06 瑞士重映射）：风格文档点名 Inter 属过度使用的默认字体。`--font-app` 里不得出现 `'Inter'`，仓库不得再引入 Inter woff2。
 - **CJK 策略修订**：v2.0 的"不打包 CJK（单字重 10MB+）"改为**打包常用子集**——全量 Noto Sans SC 变量字体实测 16.9MB，子集化后 1.72MB，exe 净增约 1.74MB（≈+9%）。
   **覆盖边界（必须如实告知）**：子集为 GB2312 档，简体常用字与假名齐；**生僻字、繁体、韩文不在字库内**，浏览器按字形回退系统 `Microsoft YaHei UI`，同一段文本里可能出现字形混排。扩覆盖 = 重跑子集脚本扩大字符集，体积近似线性增长。

@@ -21,6 +21,28 @@ logs/
 # 本机 Wenyi 运行配置（上游默认云端预设），不入库
 /config.yaml
 
+# 本地交接、历史验收和调研资料
+/AGENTS.md
+/docs/HANDOFF.md
+/docs/NEXT-HANDOFF-2026-11-09.zh-CN.md
+/docs/NEXT-INSTRUCTIONS-2026-11-09.zh-CN.md
+/docs/PROJECT-STATUS-2026-11-01.zh-CN.md
+/docs/ARCHIVE-CLEANUP-2026-11-01.zh-CN.md
+/docs/ACCEPTANCE-EPUB-A8-2026-11-12.zh-CN.md
+/docs/TASK-EPUB-A8-ALIGNMENT-2026-11-09.zh-CN.md
+/docs/UPGRADE-CHECKPOINT-2026-11-14.zh-CN.md
+/docs/01-设计方案文档.md
+/docs/02-执行细节说明.md
+/docs/04-交付与验收方案.md
+/docs/prompt-presets-evaluation.md
+/docs/archive/
+/docs/research/
+/docs/review-2026-10-17/
+/exa-results/
+/scripts/verify-wenyi-a8.py
+/scripts/wenyi-model-probe.py
+/frontend/scripts/verify-native.ps1
+
 # 工具私有目录（属用户资产：不纳入版本控制，也不删除文件）
 .mimosa/
 .archcore/
@@ -38,10 +60,7 @@ logs/
 # Windows 文件权限诊断的一次性恢复记录（DSH 沙箱工具产物，可重跑再生）
 .acl-recovery/
 
-# Spike 产物：语料 + 模型原始输出 + 一次性探针脚本（~921 KB，可重跑再生）。
-# 与 docs/superpowers/{specs,plans} 的区别：那两处是长期规格，入库；这里是生成物，只留在本机。
-# 因此 docs/01 §3.2 与 m5-longdoc 可行性文档里对该目录的引用在干净克隆中会落空，
-# 引用处已就地标注「不入库」。
+# 本地试验数据和探针
 docs/superpowers/spikes/
 # Local Pi runtime state
 .atl/

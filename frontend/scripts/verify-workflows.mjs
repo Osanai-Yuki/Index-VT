@@ -3,10 +3,11 @@ import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { fileURLToPath } from 'node:url'
-import { writeFileSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { chromium } from 'playwright'
 
 const frontend = fileURLToPath(new URL('../', import.meta.url))
+const reportDir = new URL('../../.tmp-verification/', import.meta.url)
 const base = 'http://127.0.0.1:5181'
 const server = spawn(process.execPath, [frontend + 'node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', '5181', '--strictPort'], { cwd: frontend, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
 let output = '', browser
@@ -293,7 +294,8 @@ try {
     catch (error) { results.push({ name, ok: false, error: error.stack }); console.error(`FAIL ${name}: ${error.stack}`) }
     finally { await page.close() }
   }
-  writeFileSync(new URL('../../docs/review-2026-10-17/workflow-results.json', import.meta.url), JSON.stringify(results, null, 2) + '\n')
+  mkdirSync(reportDir, { recursive: true })
+  writeFileSync(new URL('workflow-results.json', reportDir), JSON.stringify(results, null, 2) + '\n')
   console.log(`${results.filter(r => r.ok).length}/${results.length} workflow checks passed`)
   if (results.some(r => !r.ok)) process.exitCode = 1
 } finally { await browser?.close(); server.kill(); if (server.exitCode === null) await once(server, 'exit') }

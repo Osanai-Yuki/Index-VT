@@ -122,7 +122,7 @@ node scripts/build.mjs
 - Homura 音节数和界面中的显存估算均为近似值，不是输出或硬件适配保证。
 - 真实输入法、特殊缩放、下载中断、磁盘不足、CPU 性能和驱动/OOM 恢复仍需更广泛验收。
 
-测试结果和工程记录见[文档索引](docs/README.md)，各项检查都注明了日期、验证范围和限制。
+构建、测试、发布和许可说明见[文档索引](docs/README.md)。
 
 ## 反馈问题
 
@@ -134,4 +134,4 @@ node scripts/build.mjs
 
 Index-VT 原创代码、文档和界面资产采用 **[MIT 协议](LICENSE)**。模型、字体、依赖和运行时分别保留各自的上游许可；适用范围及分发要求见[许可指南](docs/LICENSING.zh-CN.md)。
 
-维护文档：[发布指南](docs/RELEASING.zh-CN.md) · [归档与重复文件执行记录](docs/ARCHIVE-CLEANUP-2026-11-01.zh-CN.md)。
+维护文档：[发布指南](docs/RELEASING.zh-CN.md)。

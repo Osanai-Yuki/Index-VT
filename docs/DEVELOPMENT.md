@@ -30,7 +30,7 @@ npm --prefix frontend ci
 | `scripts/` | Repository-level production build. |
 | `frontend/scripts/` | UI verification and screenshot tools. |
 | `tools/fonts/` | Font subset generation, inspection, and charset contracts. |
-| `docs/` | Public guides and dated engineering/acceptance records. |
+| `docs/` | User and maintainer guides, interface specification, and release assets. |
 | `models/`, `thirdparty/`, `logs/` | Local runtime assets and data; excluded from Git. |
 
 The redundant `app/frontend/wailsjs/` copy was removed on 2026-11-01 after a full production build in an isolated source copy confirmed that Wails regenerates the active `frontend/wailsjs/` directory. Keep the active declarations/runtime; the configured frontend path is `../frontend`.
@@ -119,9 +119,7 @@ npm --prefix frontend run verify:glossary
 npm --prefix frontend run verify:workflows
 ```
 
-The 2026-10-17 record explicitly states that `verify:workflows` was not executed in that review. Listing its command here does not change that status. Native Windows dialog, IME, driver, download-failure, and translation-quality checks remain separate from browser tests. Inspect scripts before running a native verification session; some start the real application and write dated reports.
-
-Several verification tools currently write into `docs/review-2026-10-17/`. Preserve that path until those tools and document references are migrated together.
+Browser checks do not cover native Windows dialogs, IME, driver behavior, download failures, or translation quality. `verify:lifecycle` and `verify:workflows` write screenshots and JSON results to the ignored directory `.tmp-verification/` at the repository root.
 
 ## Runtime data and diagnostics
 
@@ -141,4 +139,4 @@ Logging is off by default. After enabling it in Settings, restart the app. The l
 
 Keep tests, lockfiles, Windows build resources, font licenses, and active bridge types in source control. Keep dependency folders, generated bundles, executables, model files, user data, and runtime DLLs outside source commits. `.gitignore` prevents accidental additions but does not untrack files already committed.
 
-Before publishing, synchronize version values in `app/main.go`, `app/wails.json`, `frontend/package.json`, and the root package entry in `frontend/package-lock.json`. See [licensing](LICENSING.zh-CN.md), [releases](RELEASING.zh-CN.md), and the [archive and cleanup record](ARCHIVE-CLEANUP-2026-11-01.zh-CN.md).
+Before publishing, synchronize version values in `app/main.go`, `app/wails.json`, `frontend/package.json`, and the root package entry in `frontend/package-lock.json`. See [licensing](LICENSING.zh-CN.md) and the [release guide](RELEASING.zh-CN.md).

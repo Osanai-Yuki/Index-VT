@@ -14,7 +14,7 @@ let output = '', browser
 server.stdout.on('data', d => { output += d })
 server.stderr.on('data', d => { output += d })
 const results = []
-const reportDir = fileURLToPath(new URL('../../docs/review-2026-10-17/', import.meta.url))
+const reportDir = fileURLToPath(new URL('../../.tmp-verification/', import.meta.url))
 const settle = page => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
 const warn = (page, seconds = 30) => page.evaluate(seconds => window.runtime.EventsEmit('orch:event', { kind: 'notice', text: 'idle-warning', extra: { remainingSeconds: seconds } }), seconds)
 const warning = page => page.getByRole('complementary', { name: '模型空闲释放提示' })
