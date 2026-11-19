@@ -1,10 +1,10 @@
 # 项目进度与 Agent 交接
 
-最近接续核对：**2026-11-12（Asia/Singapore）**。**两处验收阻塞已在 Wenyi 分支修复并提交，见 §18 和[返修记录](../../Index-VT_GUI-wenyi-p0/docs/research/wenyi-a8-fix-2026-11-12.md)；真实 Q4 Task 8 仍未通过。**修复前独立验收见 §17，原任务见 §16。早期章节保留当时快照，接手时重新核对 Git 与文件状态。
+最近接续核对 **2026-11-19（Asia/Singapore）**。当前开发分支为 `main`，两个 Wenyi 分支已结束并留有本地归档。真实 Q4 的 Task 8 验收仍未通过，见 §20–21。§24 记录分支归档和本轮 `main` 的同步范围。早期章节保留各自的历史快照。
 
 **2026-10-28 GitHub 更新归档见 §9。** §3 的公开截图与文案已形成独立提交；本文件早期章节中的“未提交”保留原快照语义。
 
-**最新 main 同步见 §10。** §8–9 保留各自执行时的分支与推送范围；本次用户明确要求只更新 `main`，其他分支和 worktree 不在修改范围。
+**早期 main 同步见 §10。** §8–9 保留各自执行时的分支与推送范围。
 
 **2026-10-28 主线快照：已有 Windows 翻译应用处于开发预览阶段；Wenyi P0 核心已在隔离分支实现并完成小样本链路验证，当时产品 GUI / Go 接线仍待 P1。** 当时上游全量回归有一项并发顺序断言未通过，边界见 §8。公开截图与说明已形成独立提交，main 同步见 §10；后续分支变化见 §11。
 
@@ -144,6 +144,11 @@ Go 主包需要有效 `app/frontenddist/`；缺失时先走完整构建。浏览
 
 | 任务 | Owner / 状态 | 建议修改范围 | 依赖与交付 |
 | --- | --- | --- | --- |
+| main 同步范围核对 | Codex `/root` 已核对（2026-11-19，Asia/Singapore） | `main` 上的既有提交、交接与对齐调研 | 本地数据、模型、配置、恢复包和清理明细留在本机 |
+| 结束 Wenyi 分支开发 | Codex `/root` 已完成（2026-11-19，Asia/Singapore） | 主工作区 `main`，两个 Wenyi 工作区停留在原提交 | 两个本地分支名已删除，归档可恢复。GitHub 只有 main，本地领先 7 笔，详见 §24 |
+| 临时模型去重 | Codex `/root` 已完成（2026-11-19，Asia/Singapore） | Wenyi 的历史 `.tmp` 试验模型，主工作区保存清单 | 移除 32 个重复模型硬链接，复核三个保留文件，见 §23 |
+| 本地分支与文件清理 | Codex `/root` 已完成（2026-11-19，Asia/Singapore） | 主工作区 `E:\Code_Projects\Go\Index-VT_GUI` / `main`，过期本地引用和可再生临时文件 | 清除一个已合入的本地分支及其过期跟踪引用，删除测试临时文件和恢复演练副本，见 §22 |
+| A8 对齐模型调研 | Codex `/root` 调研完成（2026-11-19，Asia/Singapore） | 主工作区 `E:\Code_Projects\Go\Index-VT_GUI` / `main`，调研报告和交接 | 优先 OmniAlign，Awesome-Align 作对照，发现约 150 MB 的 CPU 轻量候选；本机推理待验，见 §21 |
 | U155：升级 Wenyi 并验证 | Codex `/root` 已完成隔离评估（2026-11-14，Asia/Singapore） | main 的脚本/报告；独立仓库候选 `329ec0a`；正式 Wenyi 分支仍 `5757852` | 迁移及兼容专项通过；真实 Q4 gold 0/3，未切正式运行时，Task 8 开放；详见 §20 |
 | AUTO8：自动执行脚本验收 | Codex `/root` 脚本已执行，真实阶段待资源空闲（2026-11-12，Asia/Singapore） | main；自动验收脚本、独立标注夹具、本轮结果与本文；Wenyi 源码保持 | 130 pytest/Ruff 通过；eurotrucks2 占用，exit 2/resource_blocked，未执行真实模型。下一步释放资源后用新目录重跑，见 §19 |
 | F8：提交验收后返修 | Codex `/root` 已完成（2026-11-12，Asia/Singapore） | main 的验收提交与接续；Wenyi `codex/wenyi-p0-core` 的两项修复、回归和文档 | main 验收 dbeb483；Wenyi 修复 4d149fa、4e5d4e8，记录 5757852。130 pytest/Ruff、原两反例及 Go 回归通过；真实 Q4 Task 8 继续开放，其他归档保留 |
@@ -482,3 +487,49 @@ Agent：Codex `/root`；main `1ad4bcc`，正式 Wenyi `5757852`。用户授权�
 
 下一条操作：以报告中的候选和失败响应为基线，选择一种有界对齐模型适配方案；先过独立 gold，
 再做两轮新书验证与阅读器走查。整体采用新版前补全新版应用门禁，不能据本轮单测结果关闭 Task 8。
+
+## 21. 2026-11-19：EPUB 对齐模型候选
+
+Agent `Codex /root`，主工作区 `main@7fc2148`，Wenyi worktree `codex/wenyi-p0-core@f5efc80`。
+通过 Exa 核对候选论文、模型卡、文件和推理源码，见[中英对齐候选](../exa-results/epub-word-alignment-2026-11-19.md)。
+首选 OmniAlign（Apache 2.0，约 611 MB，权重及源码版本已记录），以 Awesome-Align 官方微调版作为对照。
+BinaryAlign 和 WSPAlign 可用于研究对照，许可条件应纳入选型。约 150 MB 的 ONNX INT8 mBERT 可用于轻量部署评估。
+
+下一条操作是隔离环境 CPU 复测。保留词索引和原始字符偏移，用同一套范围规则跑冻结三例，再独立测重复片段、语序变化与省译。
+本轮验证了公开发布信息与现有 gold 范围，CPU 性能、EPUB 闭环和应用接入仍待验证，Task 8 仍开放。
+
+## 22. 2026-11-19：本地分支与文件清理
+
+Agent `Codex /root`，主工作区 `main@7fc2148`。`codex/wenyi-local-integration@ee412bc` 已合入 main，
+GitHub 查询只返回 `main`。使用 Git 的普通分支删除移除了该本地分支和失效的 `origin/codex/wenyi-local-integration`
+跟踪引用。旧提交仍是 main 的祖先，如需恢复分支名可运行 `git branch codex/wenyi-local-integration ee412bc`。
+
+删除 20 个可再生目录，合计 26,740 个文件，文件长度 118,549,260 B（约 113.1 MiB）。范围为 pytest 临时输出、
+Ruff/Python 缓存、三个空 pip 临时目录和 `.tmp-wenyi-upgrade-20261114/restore-check`。恢复演练副本删除前为干净的
+`329ec0a`，无额外引用，`candidate.bundle` 验证通过。各次测试的日志、原始证据、正式运行时以及截图目录保留。
+
+设计分支提交已合入，但工作区的 `exa-results/wenyi-local-integration-2026-10-25.md` 有独有未提交编辑。
+Wenyi 开发分支有 28 笔尚未进入 main 的提交，两个分支及其工作区继续保留。`tmpnymg4q6h/` 含译文状态和术语库，
+来源未确认，留待明确用途后再决定。下一步如需合并工作区，先单独处理设计文档；本轮未更改远端分支。
+
+## 23. 2026-11-19：临时模型去重
+
+Agent `Codex /root`，`main@7fc2148` 和 `codex/wenyi-p0-core@f5efc80`。用户授权批量清除历史 `.tmp` 目录中的重复模型。
+从六个 Wenyi 历史试验目录逐项移除 32 个 GGUF 硬链接，Translate Q4 有 21 个，Nailong Q4 有 9 个，Translate Q8 有 2 个。
+两个 Q4 保留在主工作区 `models/`，Q8 保留在历史试验的 `q8-model/`。三组各剩一个原 NTFS 文件，文件长度与清理前一致。
+移除的路径与其保留文件共享磁盘数据，因此模型数据空间释放量为 0 B。
+
+验证了所有计划路径均已移除、三份保留文件可读且各仅剩一条链接。验收记录、数据库和两个小型测试夹具保留。
+下一次运行旧试验前，从本机路径清单 `docs/research/wenyi-model-link-cleanup-2026-11-19.json` 找到需要的旧路径和对应保留文件，
+使用 `New-Item -ItemType HardLink -Path <旧路径> -Target <保留文件>` 恢复该试验的模型入口。
+
+## 24. 2026-11-19：回到 main 并核对 GitHub
+
+Agent `Codex /root`。本地只剩 `main@7fc2148`。已删除两个 Wenyi 本地分支名，原目录分别停在 `6eb07c4` 和 `f5efc80`。
+归档 `wenyi-branches.bundle` 含两条完整历史，已在独立仓库恢复验证。P0 的 28 笔独有提交可从归档恢复。
+设计工作区的唯一未提交文档已逐字节备份，解除分支绑定后再次确认哈希相同。恢复说明和备份位于本机忽略目录 `.tmp-wenyi-branch-retirement-20261119/`。
+
+归档时查询确认 GitHub 默认分支为 `main@51aaac8`，也是当时远端唯一分支。归档时本地 main 领先 7 笔，落后 0 笔，
+提交差异涉及 67 个文件，包括归档和交接文档、Wenyi 验证脚本与证据、六个过时生成绑定的移除和本地配置忽略规则。
+同步范围包含上述提交、更新后的交接和[对齐模型调研](../exa-results/epub-word-alignment-2026-11-19.md)。本机清理明细、
+临时译文、模型和归档包继续在本机保管。后续工作从 `main` 开始，远端状态以 GitHub 的 `main` 引用为准。
