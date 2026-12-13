@@ -41,7 +41,7 @@ func assets() fs.FS {
 
 const (
 	appTitle    = "Index-VT"
-	version     = "1.0.0"
+	version     = "0.2.0"
 	windowTitle = "Index-VT"
 	mutexName   = `Global\IndexVT-SingleInstance`
 	logKeepDays = 7

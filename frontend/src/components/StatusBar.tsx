@@ -97,7 +97,7 @@ export function StatusBar() {
         本地推理
       </span>
       <span className="min-w-0 shrink truncate">全本地推理 · 零遥测</span>
-      <span className="num shrink-0">{status?.version ?? 'v1.0.0'}</span>
+      <span className="num shrink-0">{status?.version ?? 'v0.2.0'}</span>
     </footer>
   )
 }

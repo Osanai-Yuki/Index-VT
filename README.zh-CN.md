@@ -6,7 +6,7 @@ Index-VT 是一款 **Windows 本地翻译工具**。你可以翻译剪贴板里�
 
 我做这个工具，是希望从查一句话到校完一整集字幕，都能沿用同一本术语表。遇到人名、地名或作品里的专有名词，可以先在术语本里写下惯用译法，再对照原文检查模型的选择。
 
-**开发预览版** · 由 [Osanai-Yuki](https://github.com/Osanai-Yuki) 独立开发维护。界面以简体中文为主。本文对应 `main`，已发布版本的功能以各版本说明为准。
+**[0.2.0 正式版](https://github.com/Osanai-Yuki/Index-VT/releases/tag/v0.2.0)** · 由 [Osanai-Yuki](https://github.com/Osanai-Yuki) 独立开发维护。界面以简体中文为主。
 
 ![主翻译台，左侧输入中文，右侧查看英文译文](docs/assets/screenshots/translation-light.png)
 
@@ -14,7 +14,7 @@ Index-VT 是一款 **Windows 本地翻译工具**。你可以翻译剪贴板里�
 
 需要 Windows 10/11 x64、WebView2 Runtime 和一个可写目录。可用 CPU 运行，NVIDIA GPU 加速需要匹配的引擎和驱动。
 
-1. 在 [Releases](https://github.com/Osanai-Yuki/Index-VT/releases) 查找 Windows 应用压缩包。若只有 `Source code`，请按下方步骤构建。解压后再运行。
+1. [下载安装程序](https://github.com/Osanai-Yuki/Index-VT/releases/download/v0.2.0/Index-VT-0.2.0-windows-x64-app-only-Setup.exe)并按向导安装，或将[便携版 ZIP](https://github.com/Osanai-Yuki/Index-VT/releases/download/v0.2.0/Index-VT-0.2.0-windows-x64-app-only.zip)解压到可写目录。两个包都只含客户端及配套说明。
 2. 若下载的是 `app-only` 包，从 [llama.cpp](https://github.com/ggml-org/llama.cpp/releases) 下载兼容的 Windows 引擎。把 `llama-server.exe` 和同一构建的 DLL 一起放好。
 3. 启动 `Index-VT.exe`，按引导下载 **Index-Translate-2B / Q4_K_M**。已有模型可在启动前按下图放置，保留官方文件名。
 4. 在主翻译台选择目标语言，输入一句话，按 `Ctrl+Enter` 翻译。`Esc` 停止，`Ctrl+S` 保存草稿。

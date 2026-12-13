@@ -6,7 +6,7 @@ Index-VT translates text, subtitles and documents **locally on Windows**. Transl
 
 I built Index-VT so I could use the same glossary for a quick translation and a whole episode of subtitles. Add the names and terms you prefer, then compare the translation with the source to see where the model needs a correction.
 
-**Developer preview** by [Osanai-Yuki](https://github.com/Osanai-Yuki). The interface is primarily in Simplified Chinese. This guide follows `main`. Check the release notes for features available in a particular build.
+**[Stable release 0.2.0](https://github.com/Osanai-Yuki/Index-VT/releases/tag/v0.2.0)** by [Osanai-Yuki](https://github.com/Osanai-Yuki). The interface is primarily in Simplified Chinese.
 
 ![Translation workspace with Chinese input and English output](docs/assets/screenshots/translation-light.png)
 
@@ -14,7 +14,7 @@ I built Index-VT so I could use the same glossary for a quick translation and a 
 
 Use Windows 10 or 11 x64 with WebView2 Runtime and a writable folder. CPU inference works without a dedicated GPU. NVIDIA acceleration requires a compatible engine and driver.
 
-1. Look for a Windows application archive under [Releases](https://github.com/Osanai-Yuki/Index-VT/releases) and extract it. If only `Source code` is available, follow the build instructions below.
+1. Run the [Windows installer](https://github.com/Osanai-Yuki/Index-VT/releases/download/v0.2.0/Index-VT-0.2.0-windows-x64-app-only-Setup.exe) or extract the [portable ZIP](https://github.com/Osanai-Yuki/Index-VT/releases/download/v0.2.0/Index-VT-0.2.0-windows-x64-app-only.zip) to a writable folder. Both packages are app-only.
 2. For an `app-only` archive, get a compatible Windows build of [llama.cpp](https://github.com/ggml-org/llama.cpp/releases). Keep `llama-server.exe` and its matching DLLs together.
 3. Run `Index-VT.exe` and download **Index-Translate-2B / Q4_K_M** during setup. To install manually, put the GGUF file in `models/` before starting the app. Keep its official filename.
 4. Pick a target language, enter a sentence and press `Ctrl+Enter`. Press `Esc` to stop or `Ctrl+S` to save a draft.

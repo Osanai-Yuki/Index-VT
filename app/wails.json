@@ -11,8 +11,9 @@
     "name": "Osanai-Yuki"
   },
   "info": {
+    "companyName": "Osanai-Yuki",
     "productName": "Index-VT",
-    "productVersion": "1.0.0",
+    "productVersion": "0.2.0",
     "copyright": "Copyright (c) 2026 Osanai-Yuki",
     "comments": "全本地 AI 桌面翻译工具"
   }

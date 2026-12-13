@@ -484,7 +484,7 @@ export function SettingsPage() {
           </span>
         </div>
         <div className="px-5 pt-1 text-body font-medium text-ink2 leading-relaxed space-y-1 select-text">
-          <p>Index-VT v{cfg.version ?? '1.0.0'} · Wails v2 / Go / React 18</p>
+          <p>Index-VT v{cfg.version ?? '0.2.0'} · Wails v2 / Go / React 18</p>
           <p>模型权重 Apache-2.0 © Bilibili IndexTeam · llama.cpp MIT</p>
           <p>本软件与 bilibili / IndexTeam 无官方关联；模型输出由 Apache-2.0 开源权重本地推理产生。</p>
         </div>
