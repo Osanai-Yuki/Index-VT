@@ -27,6 +27,20 @@ export interface TaskHandle { taskId: string }
 export const apiTranslate = (req: Record<string, unknown>) => call<TaskHandle>('Translate', req)
 export const apiCancelTask = (taskId: string) => call<void>('CancelTask', taskId)
 
+export interface TextDraft {
+  request: {
+    text: string; sourceLang: string; targetLang: string; glossaryId: number
+    hard: string[]; soft: string[]; genre: string; jsonPreserve: boolean
+    dubbing: boolean; syllables: number
+  }
+  output: string
+  partial: boolean
+  modeId: string
+  savedAt?: number
+}
+export const apiGetTextDraft = () => call<TextDraft | null>('GetTextDraft')
+export const apiSaveTextDraft = (draft: TextDraft | null) => call<number>('SaveTextDraft', draft)
+
 // ---------- 历史 ----------
 export const apiListHistory = (page: number) => call<any[]>('ListHistory', page)
 export const apiSearchHistory = (q: string) => call<any[]>('SearchHistory', q)
@@ -62,9 +76,19 @@ export const apiSetConfig = (cfg: unknown) => call<void>('SetConfig', cfg)
 export const apiGetLanguages = () => call<translator.Lang[]>('GetLanguages')
 export const apiEstimateCtxVRAM = (tokens: number) => call<any>('EstimateCtxVRAM', tokens)
 
+export type ProjectKind = 'subtitle' | 'document'
+export interface RecentProject { id: string; name: string; savedAt: number }
+export interface ProjectSave { revision: number; savedAt: number; error?: string }
+export interface SubtitleEditDraft { cueId: number; field: 'original' | 'translated'; base: string; value: string }
+export const apiListRecentProjects = (kind: ProjectKind) => call<RecentProject[]>('ListRecentProjects', kind)
+
 // ---------- 字幕 ----------
 export const apiSubOpen = () => call<subtitle.SubtitleDoc | null>('SubOpen')
-export const apiSubTranslate = (docId: string, opt: unknown) => call<void>('SubTranslate', docId, opt)
+export const apiSubReopenProject = (id: string) => call<subtitle.SubtitleDoc>('SubReopenProject', id)
+export const apiSubSaveProject = (id: string) => call<subtitle.SubtitleDoc>('SubSaveProject', id)
+export const apiSubSaveEditDraft = (id: string, draft: SubtitleEditDraft | null) => call<number>('SubSaveEditDraft', id, draft)
+export const apiSubCopyProject = (id: string) => call<subtitle.SubtitleDoc>('SubCopyProject', id)
+export const apiSubTranslate = (docId: string, opt: unknown) => call<string | void>('SubTranslate', docId, opt)
 export const apiSubPauseQueue = (docId: string) => call<void>('SubPauseQueue', docId)
 export const apiSubResumeQueue = (docId: string) => call<void>('SubResumeQueue', docId)
 export const apiSubCancelQueue = (docId: string) => call<void>('SubCancelQueue', docId)
@@ -89,10 +113,13 @@ export const apiSubSetStyle = (docId: string, style: unknown) => call<subtitle.S
 export const apiSubAssignStyle = (docId: string, indices: number[], styleName: string) => call<subtitle.SubtitleDoc>('SubAssignStyle', docId, indices, styleName)
 
 // ---------- 文档翻译（M5） ----------
-export const apiDocPick = () => call<{ path: string; chars: number; tooLong: boolean; unsupported: boolean } | null>('DocPick')
-export const apiDocTranslate = (req: { path: string; direction: string; glossaryId?: number }) => call<string>('DocTranslate', req)
+export const apiDocPick = () => call<{ path: string; chars: number; tooLong: boolean; unsupported: boolean; encoding?: string; sourceHash?: string } | null>('DocPick')
+export const apiDocTranslate = (req: { path: string; direction: string; glossaryId?: number; sourceHash?: string }) => call<string>('DocTranslate', req)
+export const apiDocReopenProject = (id: string) => call<docpipeline.Doc>('DocReopenProject', id)
+export const apiDocSaveProject = (id: string) => call<docpipeline.Doc>('DocSaveProject', id)
+export const apiDocCopyProject = (id: string) => call<docpipeline.Doc>('DocCopyProject', id)
 export const apiDocResume = (docId: string) => call<void>('DocResume', docId)
-export const apiDocRestart = (docId: string) => call<void>('DocRestart', docId)
+export const apiDocRestart = (docId: string) => call<string | void>('DocRestart', docId)
 export const apiDocCancel = (docId: string) => call<void>('DocCancel', docId)
 export const apiDocGetDoc = (docId: string) => call<docpipeline.Doc>('DocGetDoc', docId)
 export const apiDocExport = (docId: string, kind: 'translation' | 'bilingual' | 'translation-partial' | 'bilingual-partial') => call<string>('DocExport', docId, kind)

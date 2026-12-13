@@ -10,16 +10,25 @@ import {
   apiListModels,
   apiDownloadModel,
   apiCancelDownload,
+  apiCancelTask,
+  apiGetDownloadLocation,
+  apiOpenModelsFolder,
   apiTranslate,
 } from '../wailsapi'
 
-export function Onboarding({ onDone }: { onDone: () => void }) {
+export function Onboarding({ onDone }: { onDone: () => Promise<void> }) {
   const [step, setStep] = useState(1)
   const [env, setEnv] = useState<any>(null)
   const [models, setModels] = useState<any[]>([])
   const [dl, setDl] = useState<any>(null)
-  const [trial, setTrial] = useState<{ state: 'idle' | 'running' | 'ok' | 'err'; output?: string; err?: string; ttft?: number }>({ state: 'idle' })
+  const [trial, setTrial] = useState<{ state: 'idle' | 'running' | 'stopping' | 'ok' | 'err'; output?: string; err?: string; ttft?: number; ms?: number }>({ state: 'idle' })
+  const [location, setLocation] = useState<string>('models\\')
+  const [finishing, setFinishing] = useState(false)
+  const [finishError, setFinishError] = useState('')
+  const [downloading, setDownloading] = useState(false)
   const startedRef = useRef(false)
+  const trialActive = useRef(false)
+  const cleanupTrial = useRef<(() => void) | null>(null)
 
   const refreshModels = useCallback(() => {
     apiListModels().then(setModels).catch(() => {})
@@ -33,16 +42,23 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
       return apiListModels()
     }).then((ms) => {
       setModels(ms ?? [])
-      const hasModel = (ms ?? []).some((m: any) => m.quants?.some((q: any) => q.present))
+      const hasModel = (ms ?? []).some((m: any) => m.id === 'translate' && m.quants?.some((q: any) => q.present))
       setStep(hasModel ? 4 : 3)
-    }).catch(() => setStep(3))
+    }).catch(e => { setStep(3); setFinishError(`环境或模型检测失败：${String(e)}`) })
+    apiGetDownloadLocation().then(loc => { if (loc?.path) setLocation(loc.path) }).catch(() => {})
+    return () => { cleanupTrial.current?.() }
   }, [])
 
   // 下载进度事件（新事件层：退订不再摘除他人订阅）
   useEffect(() => {
     const off = on(EV.MODEL_PROGRESS, (p) => {
-      const progress = p as { phase?: string }
+      const progress = p as { modelId?: string; phase?: string }
+      if (progress?.modelId && progress.modelId !== 'translate') return
       setDl(progress)
+      if (progress?.phase === 'done' || progress?.phase === 'failed' || progress?.phase === 'canceled') {
+        startedRef.current = false
+        setDownloading(false)
+      }
       if (progress?.phase === 'done') {
         refreshModels()
       }
@@ -57,40 +73,77 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
   const startDownload = () => {
     if (startedRef.current) return
     startedRef.current = true
-    apiDownloadModel('translate', 'Q4_K_M').catch(() => {})
+    setDownloading(true)
+    setDl({ phase: 'probing' })
+    apiDownloadModel('translate', 'Q4_K_M').catch((e) => {
+      startedRef.current = false
+      setDownloading(false)
+      setDl({ phase: 'failed', message: String(e) })
+    })
   }
 
-  // 第 3 步自动开始下载 Translate Q4_K_M
-  useEffect(() => {
-    if (step === 3) startDownload()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step])
-
   const hasTranslate = models.find((m) => m.id === 'translate')?.quants?.some((q: any) => q.present)
+
+  const recheckEnvironment = async () => {
+    try {
+      const [info, found] = await Promise.all([apiProbeEnv(), apiListModels()])
+      setEnv(info)
+      setModels(found ?? [])
+      setFinishError('')
+      if ((found ?? []).some((m: any) => m.id === 'translate' && m.quants?.some((q: any) => q.present))) setStep(4)
+    } catch (e) { setFinishError(`环境或模型检测失败：${String(e)}`) }
+  }
 
   // 第 4 步自动试译
   useEffect(() => {
     if (step !== 4 || trial.state !== 'idle') return
-    if (!hasTranslate) return
+    if (!hasTranslate || !env?.llamaServerOK || trialActive.current) return
+    trialActive.current = true
     setTrial({ state: 'running' })
+    let taskId = ''
+    let settled = false
+    let timedOut = false
+    let timer: number | undefined
+    const early: any[] = []
+    const finish = (done: { taskId?: string; error?: string; output?: string; firstTokenMs?: number; ms?: number }) => {
+      if (!taskId) { if (early.length < 256) early.push(done); return }
+      if (done.taskId !== taskId || settled) return
+      settled = true
+      trialActive.current = false
+      if (timer !== undefined) window.clearTimeout(timer)
+      off()
+      cleanupTrial.current = null
+      if (timedOut) setTrial({ state: 'err', err: '试译超过 60 秒并已停止，可重试或先进入主界面' })
+      else if (done.error) setTrial({ state: 'err', err: done.error })
+      else setTrial({ state: 'ok', output: done.output, ttft: done.firstTokenMs, ms: done.ms })
+    }
+    const off = on(EV.DONE, d => finish(d as Parameters<typeof finish>[0]))
+    cleanupTrial.current = () => { if (timer !== undefined) window.clearTimeout(timer); off() }
     apiTranslate({ sourceLang: 'zh', targetLang: 'en', text: '你好，世界。欢迎使用 Index-VT。' })
       .then((h) => {
-        const off = on(EV.DONE, (d) => {
-          const done = d as { taskId?: string; error?: string; output?: string; firstTokenMs?: number }
-          if (done.taskId !== h.taskId) return
-          if (done.error) setTrial({ state: 'err', err: done.error })
-          else setTrial({ state: 'ok', output: done.output, ttft: done.firstTokenMs })
-        })
-        // 超时不仅退订，还必须把 running 收口成 err：否则试译永远停在"翻译中…"，
-        // 而开始按钮又要求 ok —— 用户会被锁死在引导页（B33）。
-        window.setTimeout(() => {
-          off()
-          setTrial((prev) => (prev.state === 'running' ? { state: 'err', err: '试译超时（60s 无响应），可重试或先进入主界面' } : prev))
+        taskId = h.taskId
+        early.forEach(finish)
+        if (settled) return
+        timer = window.setTimeout(() => {
+          timedOut = true
+          setTrial({ state: 'stopping', err: '试译超过 60 秒，正在停止…' })
+          apiCancelTask(taskId).catch(e => {
+            if (!settled) setTrial({ state: 'stopping', err: `停止请求失败：${String(e)}。等待任务结束后可重试。` })
+          })
         }, 60000)
       })
-      .catch((e) => setTrial({ state: 'err', err: String(e) }))
+      .catch((e) => { trialActive.current = false; cleanupTrial.current?.(); cleanupTrial.current = null; setTrial({ state: 'err', err: String(e) }) })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step, models, trial.state])
+  }, [step, models, trial.state, env?.llamaServerOK])
+
+  const complete = async () => {
+    if (finishing || trialActive.current) return
+    setFinishing(true)
+    setFinishError('')
+    try { await onDone() }
+    catch (e) { setFinishError(`无法保存首次设置：${String(e)}。请检查数据目录后重试。`) }
+    finally { setFinishing(false) }
+  }
 
   const dlPct = dl?.bytesTotal > 0 ? Math.round((dl.bytesDone / dl.bytesTotal) * 100) : 0
 
@@ -114,14 +167,14 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
             <div className="text-display font-bold">
               {step === 1 && '正在检测运行环境'}
               {step === 2 && '扫描本地模型'}
-              {step === 3 && '下载核心翻译模型'}
+              {step === 3 && '准备核心翻译模型'}
               {step === 4 && '就绪试译'}
             </div>
             <div className="text-caption text-ink3 mt-1">
               {step === 3 && (
                 <>
-                  模型将保存到项目文件夹 <span className="num text-ink2">.\models\</span>，
-                  便携可迁移；也可跳过下载，稍后从本地导入 .gguf
+                  推荐模型约 1.3 GB，下载源为 Hugging Face 或 ModelScope，保存至 <span className="num text-ink2">{location}</span>。
+                  也可将官方命名的模型放入该目录后重启应用。
                 </>
               )}
               {step === 4 && '预置一句话翻译，验证全链路（模型加载 → 推理 → 流式输出）'}
@@ -137,19 +190,20 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
                   text={
                     env.gpu.present
                       ? <>检测到 NVIDIA GPU <b>{env.gpu.name} · {(env.gpu.totalMB / 1024).toFixed(0)}GB</b></>
-                      : <>未检测到 NVIDIA GPU，将以 <b>CPU 模式</b>运行（速度约为 GPU 的 1/10）</>
+                      : <>未检测到 NVIDIA GPU，将以 <b>CPU 模式</b>运行，速度取决于硬件</>
                   }
                   mono="nvidia-smi"
                 />
                 <Ck
                   ok={env.llamaServerOK}
                   okText="llama-server 就绪"
-                  failText="缺少 llama-server.exe（安装包损坏）"
+                  failText="尚未配置 llama-server.exe，请按安装说明准备引擎"
                   mono={env.llamaServerPath}
                 />
                 <Ck ok text="已清理残留进程" mono={`llama-server × ${env.sweep?.count ?? 0}`} />
               </>
             )}
+            {step >= 3 && (!env || !env.llamaServerOK) && <Button size="sm" onClick={recheckEnvironment}>重新检测环境</Button>}
             {env && (
               <Ck
                 ok
@@ -170,7 +224,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
                   </Badge>
                 )}
                 <span className="flex-1" />
-                <Badge>断点续传已就绪</Badge>
+                <Badge>支持断点续传</Badge>
               </div>
               <div className="h-1 bg-line overflow-hidden">
                 <div className="h-full bg-accent transition-transform duration-150 ease-out" style={{ width: `${dlPct}%`, transformOrigin: 'left' }} />
@@ -186,8 +240,11 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
                 </span>
               </div>
               <div className="flex gap-2">
-                <Button onClick={() => apiCancelDownload('translate').catch(() => {})}>取消下载</Button>
-                <Button kind="ghost" onClick={() => setStep(4)}>
+                {!downloading && <Button kind="primary" onClick={startDownload}>{dl?.phase === 'failed' || dl?.phase === 'canceled' ? '重试下载' : '下载推荐模型'}</Button>}
+                {downloading && <Button onClick={() => apiCancelDownload('translate').catch(e => setFinishError(`停止下载失败：${String(e)}`))}>取消下载</Button>}
+                <Button onClick={() => apiOpenModelsFolder().catch(e => setFinishError(`无法打开模型目录：${String(e)}`))}>打开模型目录</Button>
+                {hasTranslate && <Button onClick={() => setStep(4)}>继续试译</Button>}
+                <Button kind="ghost" disabled={downloading} onClick={() => setStep(4)}>
                   跳过，稍后配置
                 </Button>
               </div>
@@ -201,15 +258,18 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
                   未检测到可用的本地模型。可稍后在「模型中心」下载，或把官方命名的 .gguf 放入
                   <span className="num text-ink2"> models\ </span>后重启应用。
                 </div>
+              ) : !env?.llamaServerOK ? (
+                <div className="text-body text-ink2">请先准备运行引擎并重新检测，或稍后在模型中心配置。</div>
               ) : (
                 <div className="flex items-center gap-2.5 text-body">
-                  {trial.state === 'running' && <Loader2 size={14} className="animate-spin text-accent" />}
+                  {(trial.state === 'running' || trial.state === 'stopping') && <Loader2 size={14} className="animate-spin text-accent" />}
                   {trial.state === 'ok' && <Check size={14} strokeWidth={2.5} className="text-ok" aria-label="通过" />}
                   {trial.state === 'err' && <X size={14} strokeWidth={2.5} className="text-danger" aria-label="失败" />}
                   <span className="text-ink2">
                     "你好，世界。欢迎使用 Index-VT。" → {trial.output ?? (trial.err ?? '翻译中…')}
                   </span>
-                  {trial.ttft != null && <Badge tone="ok">TTFT {(trial.ttft / 1000).toFixed(2)}s</Badge>}
+                  {trial.ttft != null && <Badge tone="ok">开始输出 {(trial.ttft / 1000).toFixed(2)} 秒</Badge>}
+                  {trial.ms != null && <Badge>总耗时 {(trial.ms / 1000).toFixed(2)} 秒</Badge>}
                 </div>
               )}
               {hasTranslate && trial.state === 'err' && (
@@ -230,17 +290,18 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
               <>
                 {/* 兜底出口：试译失败/未运行时主按钮禁用，没有它引导页就是死胡同（B33） */}
                 {trial.state !== 'ok' && (
-                  <Button kind="ghost" onClick={onDone}>
+                  <Button kind="ghost" disabled={finishing || trialActive.current} onClick={complete}>
                     跳过，先进入主界面
                   </Button>
                 )}
-                <Button kind="primary" disabled={trial.state !== 'ok'} onClick={onDone}>
+                <Button kind="primary" disabled={trial.state !== 'ok' || finishing} onClick={complete}>
                   开始使用
                 </Button>
               </>
             )}
           </div>
         </div>
+        {finishError && <p role="alert" className="px-7 pb-4 text-caption text-danger">{finishError}</p>}
       </div>
     </div>
   )

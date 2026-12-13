@@ -7,12 +7,18 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { Clapperboard, Play, RotateCcw, Upload, Move, Ruler, Palette } from 'lucide-react'
 import { Badge, Button, DataTable, Modal, Segmented } from '../components/ui/index'
+import { ProjectActions } from '../components/ProjectActions'
 import type { Column } from '../components/ui/index'
 import { toast } from '../stores/toastStore'
 import { useAppStore } from '../stores/appStore'
 import { on, EV } from '../lib/wails'
+import { useDraftAutosave } from '../lib/useDraftAutosave'
 import {
   apiSubOpen,
+  apiSubReopenProject,
+  apiSubSaveProject,
+  apiSubSaveEditDraft,
+  apiSubCopyProject,
   apiNoteWorkspace,
   apiSubUndo,
   apiSubShiftCue,
@@ -37,17 +43,22 @@ import {
   apiSubSetStyle,
   apiSubAssignStyle,
 } from '../wailsapi'
+import type { ProjectSave, SubtitleEditDraft } from '../wailsapi'
 
 interface Cue {
   index: number
+  id?: number
   startMs: number
   endMs: number
   original: string
   translated: string
+  partial?: string
+  error?: string
   styleName?: string
   state: string
   offTarget?: boolean
   needsCheck?: boolean
+  manual?: boolean
 }
 
 interface Doc {
@@ -62,6 +73,11 @@ interface Doc {
   canRedo?: boolean
   queuePaused?: boolean
   queueActive?: boolean
+  save?: ProjectSave
+  interrupted?: boolean
+  targetLang?: string
+  glossaryId?: number
+  draft?: Omit<SubtitleEditDraft, 'field'> & { field: string }
 }
 
 interface StyleDef {
@@ -135,6 +151,10 @@ interface CueProgress {
   offTarget?: boolean
   needsCheck?: boolean
   translated?: string
+  partial?: string
+  error?: string
+  save?: ProjectSave
+  queueEnded?: boolean
 }
 
 const initialEditState = (): EditState => ({
@@ -160,6 +180,9 @@ export function SubtitleWorkbench({ langs, active = true }: { langs: any[]; acti
   const [confirmExport, setConfirmExport] = useState(false)
   const [exportEncoding, setExportEncoding] = useState('utf-8')
   const [canceling, setCanceling] = useState(false)
+  const [starting, setStarting] = useState(false)
+  const queueStarting = useRef(false)
+  const editSubmitting = useRef(false)
   const menuRef = useRef<HTMLDivElement>(null)
   const menuReturnRef = useRef<HTMLElement | null>(null)
   const [tableRowHeight, setTableRowHeight] = useState(64)
@@ -167,7 +190,16 @@ export function SubtitleWorkbench({ langs, active = true }: { langs: any[]; acti
   const [selIdx, setSelIdx] = useState<number | null>(null)
   const [styles, setStyles] = useState<StyleDef[]>([])
   const [edit, setEdit] = useState<EditState>(initialEditState)
-  useEffect(() => { apiNoteWorkspace('subtitle', !!doc && (!!edit.editingCell || !!doc.canUndo || doc.cues.some(c => !!c.translated))).catch(() => {}) }, [!!doc && (!!edit.editingCell || !!doc.canUndo || doc.cues.some(c => !!c.translated))])
+  const editingNow = !!edit.editingCell
+  const draftCue = doc?.cues.find(cue => cue.index === edit.editingCell?.index)
+  const draftField = edit.editingCell?.field
+  const draftValue: SubtitleEditDraft | null = draftCue?.id && (draftField === 'original' || draftField === 'translated') && edit.editValue !== draftCue[draftField]
+    ? { cueId: draftCue.id, field: draftField, base: draftCue[draftField], value: edit.editValue }
+    : null
+  const draft = useDraftAutosave(doc?.save ? doc.id : '', draftValue, apiSubSaveEditDraft)
+  const { adopt, flush } = draft
+  const dirty = !!doc && (draft.dirty || !!doc.save?.error || (!doc.save && (!!edit.editingCell || !!doc.canUndo || doc.cues.some(c => !!c.translated))))
+  useEffect(() => { apiNoteWorkspace('subtitle', dirty).catch(() => {}) }, [dirty])
   const scopeRef = useRef<DocScope | null>(null)
   useEffect(() => { useAppStore.setState(s => ({ pageTasks: { ...s.pageTasks, subtitle: !!doc?.queueActive } })) }, [doc?.queueActive])
   const importVersion = useRef(0)
@@ -231,6 +263,10 @@ export function SubtitleWorkbench({ langs, active = true }: { langs: any[]; acti
       }
       // A snapshot taken before this event must not undo its newer cue data.
       ++scope.snapshotVersion
+      if (cue.queueEnded) {
+        void refreshDoc(scope)
+        return
+      }
       setDoc((d) => {
         if (!d || scopeRef.current !== scope || d.id !== cue.docId) return d
         const cues = d.cues.map((c) =>
@@ -241,10 +277,12 @@ export function SubtitleWorkbench({ langs, active = true }: { langs: any[]; acti
                 offTarget: cue.offTarget,
                 needsCheck: cue.needsCheck,
                 translated: cue.translated ?? c.translated,
+                partial: cue.partial,
+                error: cue.error,
               }
             : c,
         )
-        return { ...d, revision: cue.revision ?? d.revision, cues }
+        return { ...d, revision: cue.revision ?? d.revision, save: cue.save ?? d.save, cues }
       })
       if (cue.state === 'done' || cue.state === 'failed' || cue.state === 'skipped') {
         if (reconcileTimer.current !== null) window.clearTimeout(reconcileTimer.current)
@@ -273,38 +311,72 @@ export function SubtitleWorkbench({ langs, active = true }: { langs: any[]; acti
     return () => window.removeEventListener('keydown', onKey)
   }, [active, edit.contextMenu])
 
-  const doImport = useCallback(async () => {
+  const showDoc = useCallback((d: Doc) => {
+    clearTimers()
+    const scope = { id: d.id, revision: d.revision ?? 0, snapshotVersion: 0, stylesVersion: 0 }
+    scopeRef.current = scope
+    setDoc(d)
+    setConfirmFull(false)
+    setConfirmExport(false)
+    setQueueMsg(null)
+    const savedDraft = d.draft
+    const restored: SubtitleEditDraft | null = savedDraft && (savedDraft.field === 'original' || savedDraft.field === 'translated')
+      ? { ...savedDraft, field: savedDraft.field }
+      : null
+    const cue = restored && d.cues.find(c => c.id === restored.cueId && c[restored.field] === restored.base)
+    if (restored && cue) {
+      setSelIdx(cue.index)
+      setEdit({ ...initialEditState(), editingCell: { index: cue.index, field: restored.field }, editValue: restored.value })
+    } else {
+      setSelIdx(null)
+      setEdit(initialEditState())
+    }
+    adopt(d.id, cue ? restored ?? null : null, d.save?.savedAt)
+    setStyles([])
+    setExportFmt(d.format.toUpperCase())
+    if (d.targetLang) {
+      setTargetLang(d.targetLang)
+      setGlossaryId(d.glossaryId ?? 0)
+    }
+    void refreshStyles(scope)
+  }, [adopt, clearTimers, refreshStyles])
+
+  const openDocument = async (read: () => Promise<Doc | null>, saveDraftFirst = true) => {
     const version = ++importVersion.current
     try {
-      const d: Doc | null = await apiSubOpen()
+      if (saveDraftFirst && draft.dirty && !await flush()) {
+        errToast('请先保存字幕草稿或另存项目')
+        return false
+      }
+      if (version !== importVersion.current) return false
+      const d = await read()
       if (mounted.current && version === importVersion.current && d?.id) {
-        clearTimers()
-        const scope = { id: d.id, revision: d.revision ?? 0, snapshotVersion: 0, stylesVersion: 0 }
-        scopeRef.current = scope
-        setDoc(d)
-        setConfirmFull(false)
-        setConfirmExport(false)
-        setSelIdx(null)
-        setQueueMsg(null)
-        setEdit(initialEditState())
-        setStyles([])
-        void refreshStyles(scope)
+        showDoc(d)
+        return true
       }
     } catch (e) {
       if (mounted.current && version === importVersion.current) errToast(e)
     }
-  }, [clearTimers, refreshStyles])
+    return false
+  }
+  const doImport = () => openDocument(apiSubOpen)
 
   useEffect(() => { if (active) apiListGlossaries().then(gs => setGlossaries(gs ?? [])).catch(errToast) }, [active])
   const queueOpt = { targetLang, glossaryId, bilingual: bilingual === '仅译文' ? 'translation-only' : bilingual === '双语双行' ? 'dual-line' : 'keep-original' }
+  const resumeOpt = doc?.targetLang ? { ...queueOpt, targetLang: doc.targetLang, glossaryId: doc.glossaryId ?? 0 } : queueOpt
 
   const runQueueAction = async (request: (id: string) => Promise<unknown>, queueError = false, cancel = false) => {
     const scope = scopeRef.current
     if (!scope) return
     ++scope.snapshotVersion
     try {
-      await request(scope.id)
+      const id = await request(scope.id)
       if (scopeRef.current !== scope) return
+      if (typeof id === 'string' && id !== scope.id) {
+        await openDocument(() => apiSubGetDoc(id))
+        await refreshStatus()
+        return
+      }
       await refreshDoc(scope)
       if (scopeRef.current !== scope) return
       if (cancel) {
@@ -320,15 +392,31 @@ export function SubtitleWorkbench({ langs, active = true }: { langs: any[]; acti
       if (cancel) setCanceling(false)
       if (queueError) setQueueMsg(String((e as { message?: string })?.message ?? e))
       else errToast(e)
+      if (!cancel) await refreshDoc(scope)
     }
   }
 
   useEffect(() => { if (!doc?.queueActive) setCanceling(false) }, [doc?.queueActive])
 
-  const startFull = () => runQueueAction(id => apiSubTranslate(id, { ...queueOpt, full: true }))
+  const startTranslation = async (full: boolean) => {
+    if (queueStarting.current) return
+    queueStarting.current = true
+    setStarting(true)
+    try { await runQueueAction(id => apiSubTranslate(id, { ...(full ? queueOpt : resumeOpt), full })) }
+    finally { queueStarting.current = false; setStarting(false) }
+  }
+
+  const saveProject = async () => {
+    const scope = scopeRef.current
+    if (scope && await flush()) await requestDoc(scope, apiSubSaveProject, true)
+  }
 
   // 同一文档的编辑按发出顺序提交，旧文档的排队编辑不会写入新文档。
-  const mutateDoc = async (request: (id: string) => Promise<Doc | null>, after?: (scope: DocScope) => void) => {
+  const mutateDoc = async (request: (id: string) => Promise<Doc | null>, after?: (scope: DocScope) => void, applyingEdit = false) => {
+    if (editingNow && !applyingEdit) {
+      errToast('请先应用或放弃当前草稿')
+      return false
+    }
     const scope = scopeRef.current
     if (!scope) return false
     const work = (scope.mutations ?? Promise.resolve()).then(async () => {
@@ -347,7 +435,8 @@ export function SubtitleWorkbench({ langs, active = true }: { langs: any[]; acti
     if (!doc) return
     setConfirmExport(false)
     try {
-      const saved = await apiSubExport(doc.id, { format: exportFmt.toLowerCase(), encoding: exportEncoding, bilingual: queueOpt.bilingual })
+      const partial = doc.cues.some(cue => cue.state !== 'done' && cue.state !== 'skipped')
+      const saved = await apiSubExport(doc.id, { format: exportFmt.toLowerCase(), encoding: exportEncoding, bilingual: queueOpt.bilingual, partial })
       if (saved) toast.push({ tone: 'ok', message: `已导出：${saved}`, action: { label: '打开所在文件夹', run: () => { apiRevealFile(saved).catch(errToast) } } })
     } catch (e) { errToast(e) }
   }
@@ -383,7 +472,7 @@ export function SubtitleWorkbench({ langs, active = true }: { langs: any[]; acti
   }, [active, edit.contextMenu])
 
   const doUpdateCue = (index: number, patch: Partial<Cue>) =>
-    mutateDoc(id => apiSubUpdateCue(id, index, patch))
+    mutateDoc(id => apiSubUpdateCue(id, index, patch), undefined, true)
 
   const doSplitCue = (index: number, atMs: number) =>
     mutateDoc(id => apiSubSplitCue(id, index, atMs))
@@ -419,10 +508,11 @@ export function SubtitleWorkbench({ langs, active = true }: { langs: any[]; acti
     }
     window.addEventListener('keydown', handle)
     return () => window.removeEventListener('keydown', handle)
-  }, [active, doc?.canUndo, doc?.canRedo, doc?.queueActive])
+  }, [active, doc?.canUndo, doc?.canRedo, doc?.queueActive, editingNow])
 
   const doneCount = doc ? doc.cues.filter((c) => c.state === 'done' || c.state === 'skipped').length : 0
   const failedCount = doc ? doc.cues.filter((c) => c.state === 'failed').length : 0
+  const translationBusy = starting || !!doc?.queueActive
 
   // M4 列配置
   const columns: Column<Cue>[] = [
@@ -459,7 +549,7 @@ export function SubtitleWorkbench({ langs, active = true }: { langs: any[]; acti
       width: '96px',
       render: (c) => (
         <Badge tone={STATE_TONE[c.state] ?? 'neutral'} dot>
-          {c.state}
+          {c.manual ? '人工译文' : c.state}
           {c.offTarget ? ' · off' : ''}
           {c.needsCheck ? ' · check' : ''}
         </Badge>
@@ -471,17 +561,30 @@ export function SubtitleWorkbench({ langs, active = true }: { langs: any[]; acti
     <div className="flex flex-col gap-3.5 h-full min-h-0 screen-in">
       {/* 工具栏 */}
       <div className="flex items-center gap-2.5 flex-wrap">
-        <Button onClick={doImport}>
+        <Button disabled={starting} onClick={doImport}>
           <Upload size={14} /> 导入字幕
         </Button>
+        <ProjectActions kind="subtitle" active={active} disabled={translationBusy}
+          save={doc?.save && { ...doc.save, error: draft.receipt.error ?? doc.save.error }} interrupted={doc?.interrupted}
+          onOpen={id => openDocument(() => apiSubReopenProject(id))}
+          onSave={saveProject} onCopy={async () => {
+            if (doc) {
+              await flush()
+              await openDocument(() => apiSubCopyProject(doc.id), false)
+            }
+          }} />
+        {draft.receipt.error && <span className="text-caption text-danger" title={draft.receipt.error}>草稿保存失败</span>}
         {doc && (
           <Badge tone="accent" dot>
             {doc.path.split(/[\\/]/).pop()} · <span className="num">{doc.cues.length}</span> cues · {doc.format.toUpperCase()} · {doc.encoding}
           </Badge>
         )}
-        <Button kind="primary" disabled={!doc || doc.queueActive} onClick={() => setConfirmFull(true)} title="用当前目标语言与双语模式重翻全部条目（含已翻过的）">
-          <Play size={14} /> 全部翻译
+        <Button kind="primary" disabled={!doc || translationBusy || editingNow || !!doc.save?.error || doneCount === doc.cues.length} onClick={() => startTranslation(false)}>
+          <Play size={14} /> {starting ? '正在开始…' : doc?.targetLang ? '继续未完成' : '开始翻译'}
         </Button>
+        {doc && (doc.targetLang || doneCount > 0) && (
+          <Button disabled={translationBusy || editingNow} onClick={() => setConfirmFull(true)}>新建重译版本</Button>
+        )}
         <Button disabled={!doc?.queueActive || !!doc.queuePaused || canceling} title="当前条完成后暂停；编辑前请取消队列" onClick={() => runQueueAction(apiSubPauseQueue)}>
           暂停
         </Button>
@@ -495,8 +598,8 @@ export function SubtitleWorkbench({ langs, active = true }: { langs: any[]; acti
           {canceling ? '正在停止…' : '取消'}
         </Button>
         <Button
-          disabled={!doc || failedCount === 0 || doc.queueActive}
-          onClick={() => runQueueAction(id => apiSubRetryFailed(id, queueOpt), true)}
+          disabled={!doc || failedCount === 0 || translationBusy || editingNow || !!doc.save?.error}
+          onClick={() => runQueueAction(id => apiSubRetryFailed(id, resumeOpt), true)}
         >
           重试失败{failedCount > 0 ? `（${failedCount}）` : ''}
         </Button>
@@ -541,7 +644,7 @@ export function SubtitleWorkbench({ langs, active = true }: { langs: any[]; acti
           />
           <Button
             kind="primary"
-            disabled={!doc || doc.queueActive || doc.cues.length === 0}
+            disabled={!doc || doc.queueActive || editingNow || !!doc.save?.error || doc.cues.length === 0}
             onClick={() => setConfirmExport(true)}
           >
             导出 / 转换
@@ -549,13 +652,13 @@ export function SubtitleWorkbench({ langs, active = true }: { langs: any[]; acti
         </div>
       </div>
 
-      {doc && <p className="text-caption text-ink2">暂停在当前条结束后生效；编辑前请取消队列。撤销最多20步，开始翻译将清空历史。重试使用当前语言与术语，已完成行保持不变。会话在切页后保留，关闭前请导出。</p>}
+      {doc && <p className="text-caption text-ink2">暂停在当前条结束后生效，编辑前请停止队列。续跑沿用项目的语言和术语，跳过已完成及人工译文。调整语言或术语时请新建重译版本。</p>}
       {/* M4 编辑工具栏 */}
       {doc && (
         <div className="flex items-center gap-2.5 flex-wrap bg-surface border border-line px-3 py-2">
           <span className="text-micro uppercase tracking-caps text-ink3">编辑工具</span>
-          <Button disabled={!doc.canUndo || doc.queueActive} onClick={() => mutateDoc(id => apiSubUndo(id), scope => { setSelIdx(null); setEdit(initialEditState()); void refreshStyles(scope) })}>撤销</Button>
-          <Button disabled={!doc.canRedo || doc.queueActive} onClick={() => mutateDoc(id => apiSubUndo(id, true), scope => { setSelIdx(null); setEdit(initialEditState()); void refreshStyles(scope) })}>重做</Button>
+          <Button disabled={!doc.canUndo || doc.queueActive || editingNow} onClick={() => mutateDoc(id => apiSubUndo(id), scope => { setSelIdx(null); setEdit(initialEditState()); void refreshStyles(scope) })}>撤销</Button>
+          <Button disabled={!doc.canRedo || doc.queueActive || editingNow} onClick={() => mutateDoc(id => apiSubUndo(id, true), scope => { setSelIdx(null); setEdit(initialEditState()); void refreshStyles(scope) })}>重做</Button>
           <Button
             disabled={!doc || doc.queueActive}
             onClick={() => setEdit((e) => ({ ...e, shiftModal: true }))}
@@ -617,10 +720,10 @@ export function SubtitleWorkbench({ langs, active = true }: { langs: any[]; acti
               <DataTable<Cue>
                 columns={columns}
                 rows={doc.cues}
-                rowKey={(c) => c.index}
+                rowKey={(c) => c.id ?? c.index}
                 rowHeight={tableRowHeight}
                 virtual
-                selectedRowKey={selIdx ?? undefined}
+                selectedRowKey={doc.cues.find(c => c.index === selIdx)?.id ?? selIdx ?? undefined}
                 onRowClick={(c) => {
                   if (edit.calibrateMode === 1) {
                     setEdit((e) => ({ ...e, calibrateMode: 2, calibrateAnchor1: { index: c.index, ms: c.startMs } }))
@@ -754,6 +857,7 @@ export function SubtitleWorkbench({ langs, active = true }: { langs: any[]; acti
                 if (!c) return <div className="text-caption text-ink3 mt-2">选中条目已不存在（可能刚被删除或重排）</div>
                 const editing = edit.editingCell?.index === c.index ? edit.editingCell.field : null
                 const startEdit = (field: 'original' | 'translated') => {
+                  if (editingNow) return
                   setEdit((e) => ({
                     ...e,
                     editingCell: { index: c.index, field },
@@ -761,11 +865,26 @@ export function SubtitleWorkbench({ langs, active = true }: { langs: any[]; acti
                   }))
                 }
                 const commitEdit = async () => {
-                  if (!edit.editingCell) return
+                  const scope = scopeRef.current
+                  if (!scope || !edit.editingCell || editSubmitting.current) return
                   const value = edit.editValue
                   const field = edit.editingCell.field
-                  const success = await doUpdateCue(c.index, field === 'original' ? { original: value } : { translated: value })
-                  if (success) setEdit(e => e.editValue === value && e.editingCell?.index === c.index ? { ...e, editingCell: null, editValue: '' } : e)
+                  editSubmitting.current = true
+                  try {
+                    if (!await flush() || scopeRef.current !== scope) return
+                    const success = await doUpdateCue(c.index, field === 'original' ? { original: value } : { translated: value })
+                    if (success && scopeRef.current === scope) {
+                      adopt(doc.id, null)
+                      setEdit(e => e.editValue === value && e.editingCell?.index === c.index ? { ...e, editingCell: null, editValue: '' } : e)
+                    }
+                  } finally {
+                    editSubmitting.current = false
+                  }
+                }
+                const discardEdit = async () => {
+                  const scope = scopeRef.current
+                  if (editSubmitting.current || !await flush(null) || scopeRef.current !== scope) return
+                  setEdit(ed => ({ ...ed, editingCell: null, editValue: '' }))
                 }
                 const shiftTime = (field: 'startMs' | 'endMs', delta: number) => {
                   void mutateDoc(id => apiSubShiftCue(id, c.index, field, delta))
@@ -781,7 +900,7 @@ export function SubtitleWorkbench({ langs, active = true }: { langs: any[]; acti
                         e.preventDefault()
                         commitEdit()
                       }
-                      if (e.key === 'Escape') setEdit((ed) => ({ ...ed, editingCell: null, editValue: '' }))
+                      if (e.key === 'Escape' && !e.nativeEvent.isComposing && e.keyCode !== 229) void discardEdit()
                     }}
                     className="w-full bg-surface border border-line text-ink1 p-2 text-body"
                     rows={3}
@@ -809,7 +928,7 @@ export function SubtitleWorkbench({ langs, active = true }: { langs: any[]; acti
                     <div className="select-text cursor-text bg-sunken p-3 text-body text-ink2 leading-relaxed">
                       {editing === 'original' ? editingArea : c.original}
                       <div className="mt-1.5">
-                        <Button size="sm" onClick={() => startEdit('original')}>编辑原文</Button>
+                        <Button size="sm" disabled={editingNow} onClick={() => startEdit('original')}>编辑原文</Button>
                       </div>
                     </div>
                     {/* 译文（行内编辑） */}
@@ -818,9 +937,20 @@ export function SubtitleWorkbench({ langs, active = true }: { langs: any[]; acti
                         ? editingArea
                         : (c.translated || <span className="text-ink3">（未翻译）</span>)}
                       <div className="mt-1.5">
-                        <Button size="sm" onClick={() => startEdit('translated')}>编辑译文</Button>
+                        <Button size="sm" disabled={editingNow} onClick={() => startEdit('translated')}>编辑译文</Button>
                       </div>
                     </div>
+                    {editing && <div className="flex items-center gap-2 flex-wrap">
+                      <Button size="sm" kind="primary" onClick={commitEdit}>应用修改</Button>
+                      <Button size="sm" onClick={discardEdit}>放弃草稿</Button>
+                      {draftValue && !draft.dirty && <span className="text-caption text-ink2">编辑草稿已保存</span>}
+                    </div>}
+                    {c.state === 'failed' && c.error && <p className="text-caption text-danger">{c.error}</p>}
+                    {(c.state === 'failed' || c.state === 'pending') && c.partial && (
+                      <div className="select-text bg-sunken p-3 text-body text-ink2">
+                        <span className="text-caption text-ink3">部分译文（不会作为完成结果导出）：</span><br />{c.partial}
+                      </div>
+                    )}
                     {c.needsCheck && (
                       <Badge tone="warn" dot>覆写标签回填失败，需人工检查</Badge>
                     )}
@@ -842,7 +972,7 @@ export function SubtitleWorkbench({ langs, active = true }: { langs: any[]; acti
                         <Button
                           kind="primary"
                           size="sm"
-                          onClick={() => runQueueAction(id => apiSubRetryCues(id, [c.index], queueOpt))}
+                          onClick={() => runQueueAction(id => apiSubRetryCues(id, [c.index], resumeOpt))}
                         >
                           <RotateCcw size={14} /> 重试本条
                         </Button>
@@ -1178,7 +1308,7 @@ export function SubtitleWorkbench({ langs, active = true }: { langs: any[]; acti
                   {item('删除', () => doDeleteCues([c.index]), !!doc?.queueActive)}
                   {c.state === 'failed' &&
                     item('重译本条', () => {
-                      void runQueueAction(id => apiSubRetryCues(id, [c.index], queueOpt))
+                      void runQueueAction(id => apiSubRetryCues(id, [c.index], resumeOpt))
                     })}
                 </>
               )
@@ -1186,11 +1316,12 @@ export function SubtitleWorkbench({ langs, active = true }: { langs: any[]; acti
           </div>
         </>
       )}
-      <Modal open={active && confirmFull} onClose={() => setConfirmFull(false)} title="重新翻译全部字幕？" footer={<><Button data-modal-initial="cancel" onClick={() => setConfirmFull(false)}>取消</Button><Button kind="primary" onClick={() => { setConfirmFull(false); void startFull() }}>确认全部翻译</Button></>}>
-        将覆盖现有译文和人工修改，并清空撤销历史。请先导出需要保留的内容。新任务使用当前目标语言和术语本。
+      <Modal open={active && confirmFull} onClose={() => setConfirmFull(false)} title="新建全部重译版本？" footer={<><Button data-modal-initial="cancel" onClick={() => setConfirmFull(false)}>取消</Button><Button kind="primary" onClick={() => { setConfirmFull(false); void startTranslation(true) }}>确认全部翻译</Button></>}>
+        新项目将使用当前选择的目标语言和术语本重译全部字幕。原项目、译文和人工修改可从最近项目打开。
       </Modal>
       <Modal open={active && confirmExport} onClose={() => setConfirmExport(false)} title="确认导出字幕" footer={<><Button data-modal-initial="cancel" onClick={() => setConfirmExport(false)}>取消</Button><Button kind="primary" onClick={doExport}>保存字幕</Button></>}>
-        <p>{exportFmt} · {bilingual} · 共 {doc?.cues.length ?? 0} 条。未翻译行保留原文；失败行可能保留旧译文，请人工核对。</p>
+        <p>{exportFmt} · {bilingual} · 可用 {doneCount} / {doc?.cues.length ?? 0} 条。</p>
+        {doc && doneCount < doc.cues.length && <p className="text-warn">部分稿将保留 {doc.cues.length - doneCount} 条未完成字幕的原文，其中 {failedCount} 条翻译失败。</p>}
         <label className="mt-3 flex items-center gap-2">编码<select aria-label="导出编码" className="bg-sunken border border-line p-2" value={exportEncoding} onChange={e => setExportEncoding(e.target.value)}><option value="utf-8">UTF-8</option><option value="gbk">GBK</option></select></label>
         {doc?.format === 'ass' && exportFmt !== 'ASS' && <p className="text-warn mt-2">此格式不会保留 ASS 字体、样式与特效。</p>}
         {exportFmt === 'LRC' && <p className="text-warn mt-2">LRC 仅保留起始时间，结束时间和重叠显示方式由播放器决定。</p>}

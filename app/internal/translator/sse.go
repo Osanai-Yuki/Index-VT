@@ -11,10 +11,30 @@ import (
 	"net/http"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // ErrStreamBufferOverflow：服务器迟迟不发事件边界，拒绝继续缓冲（B22②）。
 var ErrStreamBufferOverflow = errors.New("推理响应数据异常（SSE 事件缓冲超限）")
+
+// ErrIncompleteOutput 表示不能确认生成结果完整，调用方须保留部分内容并避免标记完成。
+var ErrIncompleteOutput = errors.New("模型输出未完整")
+
+// ErrOutputTruncated 是确定达到生成长度上限的情形，不应原样自动重试。
+var ErrOutputTruncated = fmt.Errorf("%w：达到生成长度上限", ErrIncompleteOutput)
+
+func completionError(reason, text string) error {
+	if reason == "length" {
+		return ErrOutputTruncated
+	}
+	if reason != "stop" {
+		return fmt.Errorf("%w：缺少正常结束原因（%q）", ErrIncompleteOutput, reason)
+	}
+	if strings.TrimSpace(text) == "" {
+		return fmt.Errorf("%w：模型未返回译文", ErrIncompleteOutput)
+	}
+	return nil
+}
 
 // maxEventBuf 单条 SSE 事件上限 1MB；正常 data: 行远小于此。
 const maxEventBuf = 1 << 20
@@ -34,10 +54,10 @@ type ChatRequest struct {
 	Model       string        `json:"model"`
 	Messages    []ChatMessage `json:"messages"`
 	Temperature float64       `json:"temperature"`
-	TopP        float64       `json:"top_p,omitempty"`  // 0=省略
-	TopK        int           `json:"top_k,omitempty"`  // 0=省略（Nailong -1 需显式发送，见 MarshalJSON）
+	TopP        float64       `json:"top_p,omitempty"` // 0=省略
+	TopK        int           `json:"top_k,omitempty"` // 0=省略（Nailong -1 需显式发送，见 MarshalJSON）
 	MinP        float64       `json:"min_p,omitempty"`
-	Seed        int           `json:"seed,omitempty"`   // Nailong 42
+	Seed        int           `json:"seed,omitempty"` // Nailong 42
 	MaxTokens   int           `json:"max_tokens,omitempty"`
 	Stream      bool          `json:"stream"`
 	// Nailong 终止符（llama-server OpenAI 扩展字段，冒烟验证 b11384 接受）
@@ -124,9 +144,13 @@ type chatClient struct {
 }
 
 func newChatClient(baseURL string) *chatClient {
+	// 某些 llama-server 构建在流式响应结束后关闭连接。每次请求使用独立连接，
+	// 避免下一次 POST 复用正在关闭的空闲连接而得到 EOF。
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.DisableKeepAlives = true
 	return &chatClient{
 		baseURL: baseURL,
-		http:    &http.Client{Timeout: 0}, // 流式不限时；取消靠 ctx
+		http:    &http.Client{Timeout: 0, Transport: transport}, // 流式不限时；取消靠 ctx
 	}
 }
 
@@ -162,7 +186,8 @@ func (c *chatClient) Chat(ctx context.Context, req ChatRequest) (string, int, er
 	if cr.Usage != nil {
 		tokens = cr.Usage.CompletionTokens
 	}
-	return stripThink(cr.Choices[0].Message.Content), tokens, nil
+	text := stripThink(cr.Choices[0].Message.Content)
+	return text, tokens, completionError(cr.Choices[0].FinishReason, text)
 }
 
 // ChatStream 流式请求（SSE）。onDelta 回调增量文本；返回（全文, 完成token数, 首token延迟, tokens/s, err）。
@@ -199,6 +224,8 @@ func (c *chatClient) ChatStream(ctx context.Context, req ChatRequest, onDelta fu
 	var eventBuf bytes.Buffer
 	firstToken := time.Duration(0)
 	tokenCount := 0
+	finishReason := ""
+	sawDone := false
 
 	flushEvent := func(raw []byte) error {
 		// raw 为一个完整 SSE 事件字节（去掉结尾 \n\n）
@@ -211,17 +238,23 @@ func (c *chatClient) ChatStream(ctx context.Context, req ChatRequest, onDelta fu
 		}
 		payload := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
 		if payload == "[DONE]" {
+			sawDone = true
 			return io.EOF
+		}
+		if !utf8.ValidString(payload) {
+			return fmt.Errorf("%w：响应包含无效 UTF-8", ErrIncompleteOutput)
 		}
 		var chunk chatChunk
 		if err := json.Unmarshal([]byte(payload), &chunk); err != nil {
-			// 单个坏 chunk 不终止流
-			return nil
+			return fmt.Errorf("%w：响应数据无法解析", ErrIncompleteOutput)
 		}
 		if chunk.Usage != nil && chunk.Usage.CompletionTokens > 0 {
 			result.CompletionTokens = chunk.Usage.CompletionTokens
 		}
 		if len(chunk.Choices) > 0 {
+			if chunk.Choices[0].FinishReason != nil {
+				finishReason = *chunk.Choices[0].FinishReason
+			}
 			delta := chunk.Choices[0].Delta.Content
 			if delta != "" {
 				if firstToken == 0 {
@@ -243,7 +276,10 @@ func (c *chatClient) ChatStream(ctx context.Context, req ChatRequest, onDelta fu
 		if err != nil {
 			if err == io.EOF {
 				if eventBuf.Len() > 0 {
-					_ = flushEvent(eventBuf.Bytes())
+					if ferr := flushEvent(eventBuf.Bytes()); ferr != nil && ferr != io.EOF {
+						finalizeStream(&result, full.String(), firstToken, tokenCount, start)
+						return result, ferr
+					}
 				}
 				break
 			}
@@ -265,15 +301,25 @@ func (c *chatClient) ChatStream(ctx context.Context, req ChatRequest, onDelta fu
 			if prev == '\n' || prev == '\r' {
 				data := b[:len(b)-2]
 				eventBuf.Reset()
-				if ferr := flushEvent(data); ferr == io.EOF {
-					break
+				if ferr := flushEvent(data); ferr != nil {
+					if ferr == io.EOF {
+						break
+					}
+					finalizeStream(&result, full.String(), firstToken, tokenCount, start)
+					return result, ferr
 				}
 			}
 		}
 	}
 
 	finalizeStream(&result, full.String(), firstToken, tokenCount, start)
-	return result, nil
+	if finishReason == "length" {
+		return result, ErrOutputTruncated
+	}
+	if !sawDone {
+		return result, fmt.Errorf("%w：响应流未正常结束", ErrIncompleteOutput)
+	}
+	return result, completionError(finishReason, result.Text)
 }
 
 // finalizeStream 统一固化统计，供正常/取消/溢出三个返回点复用。

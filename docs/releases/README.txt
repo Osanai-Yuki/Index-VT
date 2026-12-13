@@ -19,11 +19,10 @@ be installed manually in models/ using their official GGUF file names.
 Model download requires a network connection; prepared translation runs
 locally. No cloud API key is needed.
 
-Models, local settings, text history, and glossary books live under models/.
-Do not delete models/data/indexvt.db as cache. Close the app before backing
-up the portable folder. Export subtitle/document results before exiting:
-unfinished work in those workspaces is not automatically restored after a
-full application restart.
+Settings, text drafts, history, and glossary books use models/data/indexvt.db.
+Subtitle and document projects use models/data/projects/. Close the app before
+backing up the portable folder. After restarting, choose a saved project from
+Recent projects and select continue when you want to translate the rest.
 
 For an upgrade, keep your models/ and data. Replace only the application
 and any explicitly documented runtime files while the app is closed.
@@ -51,9 +50,9 @@ llama-server.exe 及同一构建的 DLL 放入应用旁的 thirdparty/llama-serv
 建议先在模型中心下载 Index-Translate-2B / Q4_K_M；模型也可按官方文件名
 手动放入 models/。下载需要联网，准备完成后的翻译在本机运行，无需云端 Key。
 
-模型、设置、文本历史和术语本位于 models/，不要把 models/data/indexvt.db
-当缓存删除。备份前关闭程序。字幕和文档退出后不会自动恢复未完成会话，
-关闭前请导出。升级时保留 models/ 和数据，只替换应用及明确要求的运行库。
+设置、文本草稿、历史和术语本存于 models/data/indexvt.db。
+字幕和文档项目存于 models/data/projects/，重启后从「最近项目」重开并手动继续。
+备份前关闭程序。升级时保留 models/ 和数据，只替换应用及明确要求的运行库。
 
 具体版本、环境要求、验收范围、限制与 SHA-256 请阅读对应 Release 页面。
 译文需要人工检查；Homura 模式只约束配音文本，不合成声音或直接制作视频配音。

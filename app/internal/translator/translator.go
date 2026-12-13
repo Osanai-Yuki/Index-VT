@@ -207,19 +207,19 @@ func (t *Translator) TranslateSync(ctx context.Context, req TranslateRequest) (s
 	}
 	prompt, maxTokens, temperature, extra := t.buildRequest(modelID, req)
 	httpReq := ChatRequest{
-		Model:       t.deps.ModelName(modelID),
-		Messages:    []ChatMessage{{Role: "user", Content: prompt}},
-		Temperature: temperature,
-		MaxTokens:   maxTokens,
+		Model:              t.deps.ModelName(modelID),
+		Messages:           []ChatMessage{{Role: "user", Content: prompt}},
+		Temperature:        temperature,
+		MaxTokens:          maxTokens,
 		ChatTemplateKwargs: map[string]any{"enable_thinking": false},
 	}
 	applyExtra(&httpReq, extra)
 	text, _, err := newChatClient(baseURL).Chat(ctx, httpReq)
 	if err != nil {
 		if ctx.Err() != nil {
-			return "", ErrCanceled
+			return text, ErrCanceled
 		}
-		return "", err
+		return text, err
 	}
 	return text, nil
 }
@@ -358,19 +358,19 @@ func (t *Translator) TranslateRawSync(ctx context.Context, modelID, prompt strin
 	}
 	spec, _ := modelmanager.SpecByID(modelmanager.ModelID(modelID))
 	httpReq := ChatRequest{
-		Model:       t.deps.ModelName(modelID),
-		Messages:    []ChatMessage{{Role: "user", Content: prompt}},
-		Temperature: spec.Temperature,
-		MaxTokens:   maxTokens,
+		Model:              t.deps.ModelName(modelID),
+		Messages:           []ChatMessage{{Role: "user", Content: prompt}},
+		Temperature:        spec.Temperature,
+		MaxTokens:          maxTokens,
 		ChatTemplateKwargs: map[string]any{"enable_thinking": false},
 	}
 	applyExtra(&httpReq, extraFromSpec(spec))
 	text, _, err := newChatClient(baseURL).Chat(ctx, httpReq)
 	if err != nil {
 		if ctx.Err() != nil {
-			return "", ErrCanceled
+			return text, ErrCanceled
 		}
-		return "", err
+		return text, err
 	}
 	return text, nil
 }

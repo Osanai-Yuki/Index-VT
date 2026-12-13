@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
@@ -26,6 +27,7 @@ import (
 	"indexvt/internal/modelmanager"
 	"indexvt/internal/orchestrator"
 	"indexvt/internal/paths"
+	"indexvt/internal/projectstore"
 	"indexvt/internal/store"
 	"indexvt/internal/subtitle"
 	"indexvt/internal/translator"
@@ -49,6 +51,11 @@ type App struct {
 	docpipe        *docpipeline.Engine
 	version        string
 	ready          chan struct{} // OnStartup 装配完成后关闭（Wails OnStartup 晚于前端加载，需门禁）
+	projectRoot    string
+	inferenceMu    sync.Mutex
+	batchName      string // protected by mu
+	batchDone      chan struct{}
+	batchCancel    context.CancelFunc
 
 	mu          sync.Mutex
 	taskSeq     int
@@ -242,9 +249,18 @@ func (a *App) startup(ctx context.Context, log *slog.Logger, version string, cle
 	// 翻译器
 	a.tr = translator.NewTranslator(translator.Deps{
 		ResolveEndpoint: func(ctx context.Context, modelID string) (string, string, error) {
-			path, _, err := a.models.ResolveModelPath(modelmanager.ModelID(modelID))
-			if err != nil {
-				return "", "", err
+			var path string
+			if pinned, ok := ctx.Value(projectResourceContext{}).(projectResource); ok {
+				if modelID != pinned.Model {
+					return "", "", fmt.Errorf("当前模型与项目不匹配")
+				}
+				path = pinned.Path
+			} else {
+				var err error
+				path, _, err = a.models.ResolveModelPath(modelmanager.ModelID(modelID))
+				if err != nil {
+					return "", "", err
+				}
 			}
 			ep, err := a.orch.TaskBeginContext(ctx, path, modelID)
 			if err != nil {
@@ -294,6 +310,9 @@ func (a *App) startup(ctx context.Context, log *slog.Logger, version string, cle
 	a.docpipe = docpipeline.NewEngine(func(ctx context.Context, prompt string, maxTokens int) (string, error) {
 		return a.tr.TranslateRawSync(ctx, string(modelmanager.ModelNailong), prompt, maxTokens)
 	})
+	a.projectRoot = projectsDir()
+	a.sub.UseProjects(a.projectRoot)
+	a.docpipe.UseProjects(a.projectRoot)
 
 	// 编排看护协程最后启动：此时 store/cfg/models/tr/sub 均已赋值，
 	// idleWatch 触发的 OnBeforeStop/OnEvent 才不会打到 nil 字段（回调另有 nil 防护兜底）。
@@ -314,6 +333,11 @@ func (a *App) shutdown() {
 	}
 	if a.docpipe != nil {
 		a.docpipe.CancelAll() // 长文档队列与字幕同语义：退出即取消，进程释放由 Job Object 兜底
+		a.docpipe.CloseProjects()
+	}
+	if a.sub != nil {
+		a.sub.CancelAllQueues()
+		a.sub.CloseProjects()
 	}
 	// 必须无条件执行：PrepareExit 绑定（前端 Ctrl+Q 与点 X 的 OnBeforeClose）会先置 closing，
 	// 若这里因 closing 提前返回，SQLite 句柄在两条退出路径上都不会被关闭，WAL 也不会 checkpoint。
@@ -512,13 +536,22 @@ func (a *App) Translate(req TranslateRequestUI) (TaskHandle, error) {
 		})
 	})
 	taskCtx, cancel := context.WithCancel(a.ctx)
+	a.inferenceMu.Lock()
 	a.mu.Lock()
+	if a.closing || a.batchName != "" || len(a.taskCancels) > 0 {
+		a.mu.Unlock()
+		a.inferenceMu.Unlock()
+		cancel()
+		batcher.close()
+		return TaskHandle{}, fmt.Errorf("已有翻译任务或应用正在关闭，请稍后重试")
+	}
 	if a.taskCancels == nil {
 		a.taskCancels = map[string]context.CancelFunc{}
 	}
 	a.taskCancels[taskID] = cancel
 	a.deltas[taskID] = batcher
 	a.mu.Unlock()
+	a.inferenceMu.Unlock()
 
 	go func() {
 		start := time.Now()
@@ -740,6 +773,11 @@ func (a *App) DeleteModel(id, quant string) error {
 	if err := a.ensureReady(); err != nil {
 		return err
 	}
+	a.inferenceMu.Lock()
+	defer a.inferenceMu.Unlock()
+	if a.tasksBusy() {
+		return fmt.Errorf("请先结束翻译任务，再删除模型")
+	}
 	return a.models.Delete(modelmanager.ModelID(id), modelmanager.QuantKind(quant))
 }
 
@@ -747,7 +785,9 @@ func (a *App) SetActiveModel(id string) error {
 	if err := a.ensureReady(); err != nil {
 		return err
 	}
-	if a.sub.HasActiveQueue() || a.docpipe.HasActiveQueue() {
+	a.inferenceMu.Lock()
+	defer a.inferenceMu.Unlock()
+	if a.tasksBusy() {
 		return fmt.Errorf("请先结束字幕/文档任务，再切换模型")
 	}
 	if err := a.models.SetActive(modelmanager.ModelID(id)); err != nil {
@@ -864,6 +904,8 @@ func (a *App) SetConfig(cfg config.Config) error {
 	if err := a.ensureReady(); err != nil {
 		return err
 	}
+	a.inferenceMu.Lock()
+	defer a.inferenceMu.Unlock()
 	cfg.Normalize()
 	old := a.cfgSnapshot()
 	if (cfg.Inference != old.Inference || cfg.ActiveModel != old.ActiveModel) && a.tasksBusy() {
@@ -878,7 +920,10 @@ func (a *App) SetConfig(cfg config.Config) error {
 }
 
 func (a *App) tasksBusy() bool {
-	return (a.orch != nil && a.orch.ActiveTasks() > 0) || (a.sub != nil && a.sub.HasActiveQueue()) || (a.docpipe != nil && a.docpipe.HasActiveQueue())
+	a.mu.Lock()
+	busy := a.batchName != "" || len(a.taskCancels) > 0
+	a.mu.Unlock()
+	return busy || (a.orch != nil && a.orch.ActiveTasks() > 0) || (a.sub != nil && a.sub.HasActiveQueue()) || (a.docpipe != nil && a.docpipe.HasActiveQueue())
 }
 
 // ---------- 字幕 ----------
@@ -904,17 +949,9 @@ func (a *App) SubOpen() (*subtitle.SubtitleDoc, error) {
 }
 
 // SubTranslate 启动翻译队列。
-func (a *App) SubTranslate(docID string, opt subtitle.QueueOptions) error {
-	if err := a.ensureReady(); err != nil {
-		return err
-	}
-	var err error
-	opt, err = a.subtitleOptions(opt)
-	if err != nil {
-		return err
-	}
-	return a.sub.TranslateQueue(docID, opt, func(p subtitle.CueProgress) {
-		runtime.EventsEmit(a.ctx, "subtitle:cue", p)
+func (a *App) SubTranslate(docID string, opt subtitle.QueueOptions) (string, error) {
+	return a.runSubtitle(docID, opt, func(id string, opt subtitle.QueueOptions, onProgress func(subtitle.CueProgress)) error {
+		return a.sub.TranslateQueue(id, opt, onProgress)
 	})
 }
 
@@ -941,31 +978,19 @@ func (a *App) SubCancelQueue(docID string) {
 }
 
 func (a *App) SubRetryFailed(docID string, opt subtitle.QueueOptions) error {
-	if err := a.ensureReady(); err != nil {
-		return err
-	}
-	var err error
-	opt, err = a.subtitleOptions(opt)
-	if err != nil {
-		return err
-	}
-	return a.sub.RetryFailed(docID, opt, func(p subtitle.CueProgress) {
-		runtime.EventsEmit(a.ctx, "subtitle:cue", p)
+	opt.Full = false
+	_, err := a.runSubtitle(docID, opt, func(id string, opt subtitle.QueueOptions, onProgress func(subtitle.CueProgress)) error {
+		return a.sub.RetryFailed(id, opt, onProgress)
 	})
+	return err
 }
 
 func (a *App) SubRetryCues(docID string, ids []int, opt subtitle.QueueOptions) error {
-	if err := a.ensureReady(); err != nil {
-		return err
-	}
-	var err error
-	opt, err = a.subtitleOptions(opt)
-	if err != nil {
-		return err
-	}
-	return a.sub.RetryCues(docID, ids, opt, func(p subtitle.CueProgress) {
-		runtime.EventsEmit(a.ctx, "subtitle:cue", p)
+	opt.Full = false
+	_, err := a.runSubtitle(docID, opt, func(id string, opt subtitle.QueueOptions, onProgress func(subtitle.CueProgress)) error {
+		return a.sub.RetryCues(id, ids, opt, onProgress)
 	})
+	return err
 }
 
 func (a *App) subtitleOptions(opt subtitle.QueueOptions) (subtitle.QueueOptions, error) {
@@ -1004,6 +1029,12 @@ func (a *App) SubExport(docID string, opt subtitle.ExportOptions) (string, error
 	if opt.Bilingual == subtitle.BilingualKeepOriginal {
 		suffix = ".translated"
 	}
+	if opt.Partial {
+		suffix += ".partial"
+	}
+	if doc.Save != nil {
+		opt.ExpectedSavedRevision = doc.Save.Revision
+	}
 	path, err := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{
 		Title:           "导出字幕",
 		DefaultFilename: base + suffix + "." + ext,
@@ -1018,14 +1049,20 @@ func (a *App) SubExport(docID string, opt subtitle.ExportOptions) (string, error
 		return "", nil
 	}
 	opt.OutPath = path
+	if err := a.protectProjectExport(path); err != nil {
+		return "", err
+	}
 	if opt.Bilingual == subtitle.BilingualKeepOriginal {
 		secondary := strings.TrimSuffix(path, filepath.Ext(path)) + ".orig." + ext
+		if err := a.protectProjectExport(secondary); err != nil {
+			return "", err
+		}
 		if _, err := os.Stat(secondary); err == nil {
-			choice, err := runtime.MessageDialog(a.ctx, runtime.MessageDialogOptions{Type: runtime.QuestionDialog, Title: "确认同时替换原文副本", Message: "另外的原文文件已存在：" + secondary + "。继续将同时替换两个导出文件。", Buttons: []string{"取消", "替换两个文件"}, DefaultButton: "取消", CancelButton: "取消"})
+			choice, err := runtime.MessageDialog(a.ctx, runtime.MessageDialogOptions{Type: runtime.QuestionDialog, Title: "确认同时替换原文副本", Message: "另外的原文文件已存在：" + secondary + "。继续将同时替换两个导出文件。", Buttons: []string{"Yes", "No"}, DefaultButton: "No", CancelButton: "No"})
 			if err != nil {
 				return "", err
 			}
-			if choice != "替换两个文件" {
+			if choice != "Yes" {
 				return "", nil
 			}
 		}
@@ -1142,6 +1179,7 @@ type DocRequestUI struct {
 	Path       string `json:"path"`
 	Direction  string `json:"direction"` // zh-en / en-zh / zh-ja / ja-zh
 	GlossaryID int64  `json:"glossaryId,omitempty"`
+	SourceHash string `json:"sourceHash,omitempty"`
 }
 
 // DocPickResult 文件预读结果（选择文件但不建任务，方向/术语本在页面确认后再 DocTranslate）。
@@ -1150,6 +1188,8 @@ type DocPickResult struct {
 	Chars       int    `json:"chars"`
 	TooLong     bool   `json:"tooLong"`
 	Unsupported bool   `json:"unsupported"`
+	Encoding    string `json:"encoding"`
+	SourceHash  string `json:"sourceHash"`
 }
 
 // DocPick 弹出文件对话框（txt/md）并预读：返回路径与字数供页面确认，
@@ -1174,8 +1214,8 @@ func (a *App) DocPick() (*DocPickResult, error) {
 	if err != nil {
 		return nil, err
 	}
-	text, _ := subtitle.DecodeText(raw)
-	res := &DocPickResult{Path: path, Chars: len([]rune(text))}
+	text, enc := subtitle.DecodeText(raw)
+	res := &DocPickResult{Path: path, Chars: len([]rune(text)), Encoding: enc, SourceHash: fmt.Sprintf("%x", sha256.Sum256(raw))}
 	res.TooLong = res.Chars > DocMaxRunes
 	res.Unsupported = strings.TrimSpace(text) == ""
 	return res, nil
@@ -1192,18 +1232,31 @@ func (a *App) DocTranslate(req DocRequestUI) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	text, _ := subtitle.DecodeText(raw)
+	if req.SourceHash != "" && req.SourceHash != fmt.Sprintf("%x", sha256.Sum256(raw)) {
+		return "", fmt.Errorf("原文在预检后已变化，请重新导入")
+	}
+	text, enc := subtitle.DecodeText(raw)
 	glossary, err := a.loadGlossary(req.GlossaryID)
 	if err != nil {
 		return "", err
 	}
-	docID, err := a.docpipe.Open(req.Path, text, dir, glossary,
-		int(a.cfgSnapshot().EffectiveCtxTokens()), DocMaxRunes)
+	ctx, release, err := a.reserveBatch("文档")
 	if err != nil {
 		return "", err
 	}
-	if err := a.docRun(docID); err != nil {
+	resource, key, err := a.projectResource(ctx, modelmanager.ModelNailong)
+	if err != nil {
+		release()
 		return "", err
+	}
+	source := projectstore.Source{Name: filepath.Base(req.Path), Path: req.Path, Format: strings.TrimPrefix(strings.ToLower(filepath.Ext(req.Path)), "."), Encoding: enc, Bytes: raw}
+	docID, err := a.docpipe.OpenProject(source, text, dir, glossary, int(a.cfgSnapshot().EffectiveCtxTokens()), DocMaxRunes, key)
+	if err != nil {
+		release()
+		return "", err
+	}
+	if err := a.docRun(ctx, docID, resource, release); err != nil {
+		return "", fmt.Errorf("项目已创建，可从最近项目重开: %w", err)
 	}
 	return docID, nil
 }
@@ -1237,26 +1290,77 @@ func (a *App) DocResume(docID string) error {
 	if err := a.ensureReady(); err != nil {
 		return err
 	}
-	return a.docRun(docID)
-}
-
-func (a *App) DocRestart(docID string) error {
-	if err := a.ensureReady(); err != nil {
+	doc, err := a.docpipe.Get(docID)
+	if err != nil {
 		return err
 	}
-	return a.docpipe.Restart(docID, func(p docpipeline.DocProgress) { runtime.EventsEmit(a.ctx, "doc:progress", p) }, func(r docpipeline.DocDone) { runtime.EventsEmit(a.ctx, "doc:done", r) })
+	ctx, release, err := a.reserveBatch("文档")
+	if err != nil {
+		return err
+	}
+	resource, key, err := a.projectResource(ctx, modelmanager.ModelNailong)
+	if err != nil {
+		release()
+		return err
+	}
+	if doc.ResourceKey != key {
+		release()
+		return fmt.Errorf("模型、引擎或推理设置与项目不匹配。请恢复原设置或新建全部重译版本")
+	}
+	return a.docRun(ctx, docID, resource, release)
+}
+
+func (a *App) DocRestart(docID string) (string, error) {
+	if err := a.ensureReady(); err != nil {
+		return "", err
+	}
+	ctx, release, err := a.reserveBatch("文档")
+	if err != nil {
+		return "", err
+	}
+	doc, err := a.docpipe.Get(docID)
+	if err != nil {
+		release()
+		return "", err
+	}
+	source, err := a.docpipe.ProjectSource(docID)
+	if err != nil {
+		release()
+		return "", err
+	}
+	resource, key, err := a.projectResource(ctx, modelmanager.ModelNailong)
+	if err != nil {
+		release()
+		return "", err
+	}
+	text, _ := subtitle.DecodeText(source.Bytes)
+	newID, err := a.docpipe.OpenProject(source, text, doc.Direction, doc.Glossary, int(a.cfgSnapshot().EffectiveCtxTokens()), DocMaxRunes, key)
+	if err != nil {
+		release()
+		return "", err
+	}
+	if err := a.docRun(ctx, newID, resource, release); err != nil {
+		return "", fmt.Errorf("重译项目已创建，可从最近项目重开: %w", err)
+	}
+	return newID, nil
 }
 
 // docRun 启动队列并把管线事件桥到 Wails 事件总线。
-func (a *App) docRun(docID string) error {
-	return a.docpipe.Run(docID,
+func (a *App) docRun(parent context.Context, docID string, resource projectResource, release func()) error {
+	ctx := context.WithValue(parent, projectResourceContext{}, resource)
+	err := a.docpipe.RunContext(ctx, docID,
 		func(p docpipeline.DocProgress) {
 			runtime.EventsEmit(a.ctx, "doc:progress", p)
 		},
 		func(r docpipeline.DocDone) {
+			release()
 			runtime.EventsEmit(a.ctx, "doc:done", r)
 		},
 	)
+	if err != nil {
+		release()
+	}
+	return err
 }
 
 // DocCancel 取消整卷任务；已产出块保留，DocResume 可续跑。
@@ -1292,8 +1396,11 @@ func (a *App) DocExport(docID string, kind string) (string, error) {
 	}
 	base := strings.TrimSuffix(filepath.Base(doc.Path), filepath.Ext(doc.Path))
 	suffix := ""
-	if docpipeline.ExportKind(kind) == docpipeline.ExportBilingual {
+	if strings.HasPrefix(kind, string(docpipeline.ExportBilingual)) {
 		suffix = ".bilingual"
+	}
+	if strings.HasSuffix(kind, "-partial") {
+		suffix += ".partial"
 	}
 	path, err := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{
 		Title:           "导出译文",
@@ -1307,6 +1414,9 @@ func (a *App) DocExport(docID string, kind string) (string, error) {
 		return "", nil // 用户取消
 	}
 	if err := atomicfile.ProtectSource(doc.Path, path); err != nil {
+		return "", err
+	}
+	if err := a.protectProjectExport(path); err != nil {
 		return "", err
 	}
 	if err := atomicfile.Write(path, []byte(text)); err != nil {
@@ -1350,17 +1460,39 @@ func (a *App) confirmExit(showDialog func(context.Context, runtime.MessageDialog
 	}
 	a.mu.Lock()
 	closing := a.closing
+	batchDone := a.batchDone
+	batchCancel := a.batchCancel
+	a.mu.Unlock()
+	if closing {
+		return true, nil
+	}
+	if batchDone != nil {
+		button, err := showDialog(a.ctx, runtime.MessageDialogOptions{Type: runtime.QuestionDialog, Title: "停止当前翻译？", Message: "翻译仍在进行。退出会先停止任务并保存当前项目。是否继续退出？", Buttons: []string{"Yes", "No"}, DefaultButton: "No", CancelButton: "No"})
+		if err != nil || button != "Yes" {
+			return false, err
+		}
+		batchCancel()
+		timer := time.NewTimer(8 * time.Second)
+		defer timer.Stop()
+		select {
+		case <-batchDone:
+		case <-timer.C:
+			return false, fmt.Errorf("翻译任务仍在停止，请稍后再退出")
+		}
+	}
+	a.mu.Lock()
 	unsaved := false
 	for _, dirty := range a.workspace {
 		unsaved = unsaved || dirty
 	}
 	a.mu.Unlock()
-	if closing || !unsaved {
+	unsaved = unsaved || (a.sub != nil && a.sub.HasUnsavedProjects()) || (a.docpipe != nil && a.docpipe.HasUnsavedProjects())
+	if !unsaved {
 		return true, nil
 	}
 	// Windows QuestionDialog 忽略自定义按钮文案，只返回 "Yes" / "No"。
 	// 同时使用原生支持的按钮值，确保默认焦点落在不退出的一项。
-	button, err := showDialog(a.ctx, runtime.MessageDialogOptions{Type: runtime.QuestionDialog, Title: "关闭前请保存工作台内容", Message: "工作台草稿与字幕/文档会话在关闭后不会恢复。请先返回复制或导出需要保留的内容；历史记录不受影响。仍要退出吗？", Buttons: []string{"Yes", "No"}, DefaultButton: "No", CancelButton: "No"})
+	button, err := showDialog(a.ctx, runtime.MessageDialogOptions{Type: runtime.QuestionDialog, Title: "关闭前请保存工作台内容", Message: "仍有未保存的内容。请选择「否」返回保存项目或复制草稿，或选择「是」放弃未保存的更改并退出。", Buttons: []string{"Yes", "No"}, DefaultButton: "No", CancelButton: "No"})
 	return err == nil && button == "Yes", err
 }
 

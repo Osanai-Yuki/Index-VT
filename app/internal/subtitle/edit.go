@@ -98,7 +98,6 @@ func (e *Engine) UpdateCue(docID string, index int, patch CuePatch) (*SubtitleDo
 		return nil, fmt.Errorf("序号 %d 越界（共 %d 条）", index, len(doc.Cues))
 	}
 	c := &doc.Cues[index-1]
-	wasDone := c.State == CueDone
 	// 时间合法性校验：先算出落点值再决定改不改——不合法整体拒绝，
 	// 不做静默钳制（行内编辑的输入应按用户所见生效）。仅当补丁动了时间才校验，
 	// 免得源文件里既有畸形条目（如零时长）连纯文本都改不了。
@@ -125,23 +124,34 @@ func (e *Engine) UpdateCue(docID string, index int, patch CuePatch) (*SubtitleDo
 		c.EndMs = *patch.EndMs
 	}
 	if patch.Original != nil {
+		changed := c.Original != *patch.Original
 		c.Original = *patch.Original
-		if wasDone {
+		if changed {
 			c.State = CuePending
+			c.Manual = false
+			c.Partial = ""
+			c.Error = ""
 		}
 	}
 	if patch.Translated != nil {
 		c.Translated = *patch.Translated
 		if strings.TrimSpace(c.Translated) == "" {
 			c.State = CuePending
+			c.Manual = false
 		} else {
 			c.State = CueDone
+			c.Manual = true
 		}
 		c.OffTarget = false
 		c.NeedsCheck = false
+		c.Partial = ""
+		c.Error = ""
 	}
 	if patch.StyleName != nil {
 		c.StyleName = *patch.StyleName
+	}
+	if doc.Draft != nil && doc.Draft.CueID == c.ID && (patch.Original != nil || patch.Translated != nil) {
+		doc.Draft = nil
 	}
 	e.rememberEditLocked(docID)
 	e.touchLocked(docID)
@@ -169,6 +179,7 @@ func (e *Engine) SplitCue(docID string, index int, atMs int64) (*SubtitleDoc, er
 		return nil, fmt.Errorf("拆分点 %dms 必须在 (%d, %d) 开区间内", atMs, c.StartMs, c.EndMs)
 	}
 	origEnd := c.EndMs
+	parentID := c.ID
 	ratio := float64(atMs-c.StartMs) / float64(origEnd-c.StartMs)
 	origPart1, origPart2 := splitTextByRatio(c.Original, ratio)
 	tranPart1, tranPart2 := splitTextByRatio(c.Translated, ratio)
@@ -177,12 +188,17 @@ func (e *Engine) SplitCue(docID string, index int, atMs int64) (*SubtitleDoc, er
 	c.EndMs = atMs
 	c.Original = origPart1
 	c.Translated = tranPart1
-	if c.State == CueDone {
-		c.State = CuePending
-	}
+	c.State = CuePending
+	c.Manual = false
+	c.ID = doc.allocateCueID()
+	c.Parents = []int{parentID}
+	c.Partial = ""
+	c.Error = ""
 
 	// 插入后半为新条目
 	newCue := Cue{
+		ID:         doc.allocateCueID(),
+		Parents:    []int{parentID},
 		StartMs:    atMs,
 		EndMs:      origEnd,
 		Original:   origPart2,
@@ -225,7 +241,9 @@ func (e *Engine) MergeCues(docID string, fromIndex, toIndex int) (*SubtitleDoc, 
 	}
 	first := &doc.Cues[fromIndex-1]
 	var origParts, tranParts []string
+	parents := make([]int, 0, toIndex-fromIndex+1)
 	for i := fromIndex - 1; i < toIndex; i++ {
+		parents = append(parents, doc.Cues[i].ID)
 		origParts = append(origParts, doc.Cues[i].Original)
 		if doc.Cues[i].Translated != "" {
 			tranParts = append(tranParts, doc.Cues[i].Translated)
@@ -234,6 +252,12 @@ func (e *Engine) MergeCues(docID string, fromIndex, toIndex int) (*SubtitleDoc, 
 	first.EndMs = doc.Cues[toIndex-1].EndMs
 	first.Original = strings.Join(origParts, " ")
 	first.Translated = strings.Join(tranParts, " ")
+	first.State = CuePending
+	first.Manual = false
+	first.ID = doc.allocateCueID()
+	first.Parents = parents
+	first.Partial = ""
+	first.Error = ""
 	// 合并后状态：任一条目带 needsCheck 则合并后 needsCheck=true
 	for i := fromIndex - 1; i < toIndex; i++ {
 		if doc.Cues[i].NeedsCheck {
@@ -390,6 +414,7 @@ func (e *Engine) InsertCue(docID string, afterIndex int) (*SubtitleDoc, error) {
 		startMs = doc.Cues[afterIndex-1].EndMs
 	}
 	newCue := Cue{
+		ID:      doc.allocateCueID(),
 		StartMs: startMs,
 		EndMs:   startMs + 2000,
 		State:   CuePending,

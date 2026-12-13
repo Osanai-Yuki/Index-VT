@@ -285,7 +285,7 @@ export function SettingsPage() {
             onBlur={() => save({ inference: cfg.inference })}
           />
         </Row>
-        <Row title="温度覆盖（高级）" desc="三模型默认参数已最优：Translate/Nailong 0 · Homura 0.3">
+        <Row title="温度覆盖（高级）" desc="当前推荐默认值：Translate/Nailong 0 · Homura 0.3">
           <Switch
             checked={cfg.inference.tempOverride}
             onChange={(v) => save({ inference: { ...cfg.inference, tempOverride: v } })}

@@ -51,10 +51,7 @@ logs/
 # SDD 工作区（git-ignored scratch）
 .superpowers/
 
-# 字体工具链的一次性工作区：上游字体原始文件（~28 MB，Archivo / Noto Sans SC /
-# JetBrains Mono 变量字体）、候选子集、样张 HTML 与截图。全部可由
-# tools/fonts/ 下的脚本重跑再生（下载地址见各脚本 docstring），入库没有意义。
-# 入库的是 tools/fonts/charsets/*.txt（覆盖合同）与 tools/fonts/*.py（生成方式）。
+# 字体子集制作工作区
 .font-work/
 
 # Windows 文件权限诊断的一次性恢复记录（DSH 沙箱工具产物，可重跑再生）
@@ -83,3 +80,24 @@ GEMINI.md
 
 # 本地发布暂存与分发包
 /release/
+
+# 本地测试、样例、验收和开发工具
+*_test.go
+testdata/
+tests/
+__tests__/
+*.test.*
+*.spec.*
+/frontend/scripts/verify-*
+/frontend/scripts/shoot-specimen.mjs
+/frontend/package.local.json
+/frontend/src/local-dev.tsx
+/frontend/src/pages/_Primitives.tsx
+/frontend/src/lib/mockbackend.ts
+/tools/fonts/
+/docs/03-GUI设计图/
+/tmp????????/
+*.db
+*.db-shm
+*.db-wal
+*.part

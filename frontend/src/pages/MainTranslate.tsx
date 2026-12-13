@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, ArrowLeftRight, Check, ClipboardPaste, Copy, Eraser, Info, RotateCcw, SlidersHorizontal, Star, Trash2 } from 'lucide-react'
 import { Badge, Button, Drawer, Field, IconButton, Switch, Textarea } from '../components/ui/index'
 import { on, EV } from '../lib/wails'
+import { useDraftAutosave } from '../lib/useDraftAutosave'
 import { allModes, MANUAL_CUSTOM_ID, useModeStore, type ModeConstraints, type ModePreset } from '../lib/modes'
 import { ModeDetails } from '../components/ModeDetails'
 import { LangSelect, Lang } from '../LangSelect'
@@ -19,6 +20,9 @@ import {
   apiDeleteHistory,
   apiStarHistory,
   apiListGlossaries,
+  apiGetTextDraft,
+  apiSaveTextDraft,
+  type TextDraft,
 } from '../wailsapi'
 
 interface HistItem {
@@ -38,7 +42,7 @@ interface Glossary {
   items: { term: string; translation: string }[]
 }
 
-type Phase = 'idle' | 'loading' | 'streaming' | 'stopping' | 'done' | 'error'
+type Phase = 'idle' | 'loading' | 'streaming' | 'stopping' | 'stopped' | 'done' | 'error'
 
 interface ConstraintState {
   glossaryId: number
@@ -51,6 +55,8 @@ interface ConstraintState {
 const lines = (s: string): string[] =>
   s.split('\n').map((l) => l.trim()).filter(Boolean)
 
+const saveDraft = (_scope: string, draft: TextDraft | null) => apiSaveTextDraft(draft)
+
 export function MainTranslate({ langs, active = true }: { langs: Lang[]; active?: boolean }) {
   const orchState = useAppStore((s) => s.orchState)
   const [sourceLang, setSourceLang] = useState('auto')
@@ -58,7 +64,6 @@ export function MainTranslate({ langs, active = true }: { langs: Lang[]; active?
   const [recent, setRecent] = useState<string[]>(['ja', 'es', 'ko'])
   const [input, setInput] = useState('')
   const [output, setOutput] = useState('')
-  useEffect(() => { apiNoteWorkspace('translate', !!input.trim() || !!output).catch(() => {}) }, [!!input.trim(), !!output])
   const [phase, setPhase] = useState<Phase>('idle')
   const [taskId, setTaskId] = useState<string | null>(null)
   const submitting = useRef(false)
@@ -97,6 +102,48 @@ export function MainTranslate({ langs, active = true }: { langs: Lang[]; active?
       : (modeOptions.find((m) => m.id === modeId)?.description ?? '')
   const outRef = useRef<HTMLDivElement>(null)
   const wakeHint = orchState !== 'running' && (phase === 'loading' || phase === 'streaming')
+  const [draftReady, setDraftReady] = useState(false)
+  const partial = !!output && phase !== 'done'
+  const draftValue: TextDraft | null = input || output ? {
+    request: { text: input, sourceLang, targetLang, glossaryId: cons.glossaryId, hard: lines(cons.hard), soft: lines(cons.soft), genre: cons.genre, jsonPreserve: cons.jsonPreserve, dubbing, syllables },
+    output, partial, modeId,
+  } : null
+  const draft = useDraftAutosave(draftReady ? 'text' : '', draftValue, saveDraft)
+  const { adopt, dirty, flush } = draft
+
+  useEffect(() => {
+    let mounted = true
+    apiGetTextDraft().then(saved => {
+      if (!mounted) return
+      if (!saved) { adopt('text', null); return }
+      const req = saved.request
+      const restored: TextDraft = {
+        request: {
+          text: req.text, sourceLang: req.sourceLang || 'auto', targetLang: req.targetLang || 'en',
+          glossaryId: req.glossaryId ?? 0, hard: req.hard ?? [], soft: req.soft ?? [], genre: req.genre ?? '',
+          jsonPreserve: !!req.jsonPreserve, dubbing: !!req.dubbing, syllables: req.syllables || 7,
+        },
+        output: saved.output, partial: saved.partial, modeId: saved.modeId || 'standard',
+      }
+      setInput(restored.request.text)
+      setOutput(restored.output)
+      setSourceLang(restored.request.sourceLang)
+      setTargetLang(restored.request.targetLang)
+      setCons({ glossaryId: restored.request.glossaryId, hard: restored.request.hard.join('\n'), soft: restored.request.soft.join('\n'), genre: restored.request.genre, jsonPreserve: restored.request.jsonPreserve })
+      setDubbing(restored.request.dubbing)
+      setSyllables(restored.request.syllables)
+      setModeId(restored.modeId)
+      if (restored.output) setPhase(restored.partial ? 'stopped' : 'done')
+      adopt('text', restored, saved.savedAt)
+    }).catch(error => {
+      if (!mounted) return
+      adopt('text', null)
+      toast.push({ tone: 'error', message: `读取文本草稿失败：${String(error)}` })
+    }).finally(() => { if (mounted) setDraftReady(true) })
+    return () => { mounted = false }
+  }, [adopt])
+
+  useEffect(() => { apiNoteWorkspace('translate', dirty).catch(() => {}) }, [dirty])
 
   const refreshHistory = useCallback(async () => {
     try {
@@ -142,7 +189,7 @@ export function MainTranslate({ langs, active = true }: { langs: Lang[]; active?
       }
       if (done.canceled) {
         if (done.output) setOutput(done.output)
-        setPhase('done')
+        setPhase('stopped')
         return
       }
       setOutput(done.output ?? '')
@@ -169,7 +216,7 @@ export function MainTranslate({ langs, active = true }: { langs: Lang[]; active?
 
   const doTranslate = useCallback(() => {
     const text = input.trim()
-    if (!text || taskId || submitting.current) return
+    if (!draftReady || !text || taskId || submitting.current) return
     submitting.current = true
     earlyEvents.current = []
     setOutput('')
@@ -202,14 +249,17 @@ export function MainTranslate({ langs, active = true }: { langs: Lang[]; active?
         setPhase('error')
       })
       .finally(() => { submitting.current = false })
-  }, [input, sourceLang, targetLang, taskId, cons, dubbing, syllables])
+  }, [draftReady, input, sourceLang, targetLang, taskId, cons, dubbing, syllables])
 
   // Ctrl+Enter 翻译 / Esc 取消 / Ctrl+Shift+C 复制译文
   useEffect(() => {
     if (!active) return
     const onKey = (e: KeyboardEvent) => {
       if (e.isComposing || e.keyCode === 229) return
-      if (e.ctrlKey && e.key === 'Enter') {
+      if (e.ctrlKey && e.key.toLowerCase() === 's') {
+        e.preventDefault()
+        void flush()
+      } else if (e.ctrlKey && e.key === 'Enter') {
         e.preventDefault()
         doTranslate()
       } else if (e.key === 'Escape' && taskId) {
@@ -223,7 +273,7 @@ export function MainTranslate({ langs, active = true }: { langs: Lang[]; active?
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, doTranslate, taskId, output])
+  }, [active, doTranslate, taskId, output, flush])
 
   const cancelCurrent = () => {
     if (!taskId || cancelingRef.current) return
@@ -566,7 +616,7 @@ export function MainTranslate({ langs, active = true }: { langs: Lang[]; active?
             </div>
             <textarea
               spellCheck={false}
-              disabled={!!taskId || phase === 'loading'}
+              disabled={!draftReady || !!taskId || phase === 'loading'}
               value={input}
               maxLength={8000}
               onChange={(e) => setInput(e.target.value)}
@@ -576,7 +626,7 @@ export function MainTranslate({ langs, active = true }: { langs: Lang[]; active?
             {/* pt-5 而非 pt-4：textarea 的 :focus-visible 轮廓（2px offset + 2px 宽）
                 会吃掉 4px，补回来才与 pb-4 的下方间距等视觉（实测 16 / 17）。 */}
             <div className="flex gap-2 px-5 pt-5 pb-4">
-              <Button kind="ghost" disabled={!!taskId || phase === 'loading'} onClick={() => { setInput(''); setOutput(''); setPhase('idle') }}>
+              <Button kind="ghost" disabled={!draftReady || !!taskId || phase === 'loading'} onClick={() => { setInput(''); setOutput(''); setPhase('idle'); void flush(null) }}>
                 <Eraser size={14} strokeWidth={2} />
                 清空
               </Button>
@@ -584,6 +634,10 @@ export function MainTranslate({ langs, active = true }: { langs: Lang[]; active?
                 <ClipboardPaste size={14} strokeWidth={2} />
                 粘贴
               </Button>
+              {(draftValue || draft.receipt.error) && <button type="button" onClick={() => flush()}
+                className={`text-caption ${draft.receipt.error ? 'text-danger' : 'text-ink2'}`} title={draft.receipt.error}>
+                {draft.receipt.error ? '草稿保存失败 · 重试' : dirty ? '保存草稿' : '草稿已保存'}
+              </button>}
             </div>
           </div>
           {/* 译文 */}
@@ -612,6 +666,7 @@ export function MainTranslate({ langs, active = true }: { langs: Lang[]; active?
               {phase === 'error' && (
                 <div className="text-caption text-danger mb-2">{error}</div>
               )}
+              {phase === 'stopped' && output && <div className="text-caption text-warn mb-2">已停止 · 部分译文</div>}
               {phase === 'loading' && !output && (
                 <div className="text-body text-ink3 mt-1">
                   {wakeHint ? '模型唤醒中…（首次加载约 10 秒）' : '翻译中…'}

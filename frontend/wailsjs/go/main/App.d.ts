@@ -6,6 +6,7 @@ import {docpipeline} from '../models';
 import {config} from '../models';
 import {translator} from '../models';
 import {store} from '../models';
+import {projectstore} from '../models';
 import {envprobe} from '../models';
 import {subtitle} from '../models';
 
@@ -41,15 +42,21 @@ export function DeleteModel(arg1:string,arg2:string):Promise<void>;
 
 export function DocCancel(arg1:string):Promise<void>;
 
+export function DocCopyProject(arg1:string):Promise<docpipeline.Doc>;
+
 export function DocExport(arg1:string,arg2:string):Promise<string>;
 
 export function DocGetDoc(arg1:string):Promise<docpipeline.Doc>;
 
 export function DocPick():Promise<main.DocPickResult>;
 
-export function DocRestart(arg1:string):Promise<void>;
+export function DocReopenProject(arg1:string):Promise<docpipeline.Doc>;
+
+export function DocRestart(arg1:string):Promise<string>;
 
 export function DocResume(arg1:string):Promise<void>;
+
+export function DocSaveProject(arg1:string):Promise<docpipeline.Doc>;
 
 export function DocTranslate(arg1:main.DocRequestUI):Promise<string>;
 
@@ -69,6 +76,8 @@ export function GetLanguages():Promise<Array<translator.Lang>>;
 
 export function GetSystemStatus():Promise<main.SystemStatus>;
 
+export function GetTextDraft():Promise<main.TextDraft>;
+
 export function IdleMinutes():Promise<number>;
 
 export function IdleSeconds():Promise<number>;
@@ -80,6 +89,8 @@ export function ListGlossaries():Promise<Array<store.Glossary>>;
 export function ListHistory(arg1:number):Promise<Array<store.HistoryItem>>;
 
 export function ListModels():Promise<Array<modelmanager.ModelInfo>>;
+
+export function ListRecentProjects(arg1:string):Promise<Array<projectstore.Recent>>;
 
 export function ListUnknownModels():Promise<Array<modelmanager.ModelInfo>>;
 
@@ -105,6 +116,8 @@ export function SaveGlossary(arg1:store.Glossary):Promise<number>;
 
 export function SaveGlossaryCSV(arg1:number):Promise<string>;
 
+export function SaveTextDraft(arg1:main.TextDraft):Promise<number>;
+
 export function SearchHistory(arg1:string):Promise<Array<store.HistoryItem>>;
 
 export function SetActiveModel(arg1:string):Promise<void>;
@@ -121,6 +134,8 @@ export function SubCalibrate(arg1:string,arg2:number,arg3:number,arg4:number,arg
 
 export function SubCancelQueue(arg1:string):Promise<void>;
 
+export function SubCopyProject(arg1:string):Promise<subtitle.SubtitleDoc>;
+
 export function SubDeleteCues(arg1:string,arg2:Array<number>):Promise<subtitle.SubtitleDoc>;
 
 export function SubExport(arg1:string,arg2:subtitle.ExportOptions):Promise<string>;
@@ -135,11 +150,17 @@ export function SubOpen():Promise<subtitle.SubtitleDoc>;
 
 export function SubPauseQueue(arg1:string):Promise<void>;
 
+export function SubReopenProject(arg1:string):Promise<subtitle.SubtitleDoc>;
+
 export function SubResumeQueue(arg1:string):Promise<void>;
 
 export function SubRetryCues(arg1:string,arg2:Array<number>,arg3:subtitle.QueueOptions):Promise<void>;
 
 export function SubRetryFailed(arg1:string,arg2:subtitle.QueueOptions):Promise<void>;
+
+export function SubSaveEditDraft(arg1:string,arg2:subtitle.EditDraft):Promise<number>;
+
+export function SubSaveProject(arg1:string):Promise<subtitle.SubtitleDoc>;
 
 export function SubSetStyle(arg1:string,arg2:subtitle.StyleDef):Promise<subtitle.SubtitleDoc>;
 
@@ -151,7 +172,7 @@ export function SubSplitCue(arg1:string,arg2:number,arg3:number):Promise<subtitl
 
 export function SubStyles(arg1:string):Promise<Array<subtitle.StyleDef>>;
 
-export function SubTranslate(arg1:string,arg2:subtitle.QueueOptions):Promise<void>;
+export function SubTranslate(arg1:string,arg2:subtitle.QueueOptions):Promise<string>;
 
 export function SubUndo(arg1:string,arg2:boolean):Promise<subtitle.SubtitleDoc>;
 

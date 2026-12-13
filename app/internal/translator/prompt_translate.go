@@ -7,8 +7,7 @@ import (
 
 // ============================================================================
 // Translate prompt 构造器 —— 逐字移植官方 bilibili/Index-Translate
-// inference/llm/translate.py 的 trans_prompt()（官方源文件已 vendor 至
-// testdata/official/translate.py；01 文档 §4 为其转录）。
+// inference/llm/translate.py 的 trans_prompt()。
 // ============================================================================
 
 // GlossaryItem 术语对。

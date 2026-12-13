@@ -108,6 +108,7 @@ type Orchestrator struct {
 
 	taskMu       sync.Mutex
 	activeTasks  int
+	idleHolds    int // queued work can be between requests or paused
 	lastDoneNano atomic.Int64
 	warningAt    time.Time // taskMu 保护；零值表示尚未提示释放倒计时
 }
@@ -228,6 +229,19 @@ func (o *Orchestrator) TaskDone() {
 	o.taskMu.Unlock()
 }
 
+func (o *Orchestrator) HoldIdle() func() {
+	o.taskMu.Lock()
+	o.idleHolds++
+	o.warningAt = time.Time{}
+	o.taskMu.Unlock()
+	return func() {
+		o.taskMu.Lock()
+		defer o.taskMu.Unlock()
+		o.idleHolds--
+		o.lastDoneNano.Store(time.Now().UnixNano())
+	}
+}
+
 // ActiveTasks 当前进行中任务数。
 func (o *Orchestrator) ActiveTasks() int {
 	o.taskMu.Lock()
@@ -266,7 +280,7 @@ func (o *Orchestrator) IdleReleaseSeconds() int {
 }
 
 func (o *Orchestrator) idleReleaseSecondsLocked(now time.Time) int {
-	if o.warningAt.IsZero() || o.activeTasks != 0 {
+	if o.warningAt.IsZero() || o.activeTasks != 0 || o.idleHolds != 0 {
 		return -1
 	}
 	remaining := 30*time.Second - now.Sub(o.warningAt)
@@ -703,7 +717,7 @@ func (o *Orchestrator) idleTick(now time.Time) {
 	defer o.opMu.Unlock()
 	o.taskMu.Lock()
 	mins := o.set.IdleMinutes()
-	if o.state != StateRunning || o.activeTasks != 0 || mins <= 0 || now.Sub(time.Unix(0, o.lastDoneNano.Load())) < time.Duration(mins)*time.Minute {
+	if o.state != StateRunning || o.activeTasks != 0 || o.idleHolds != 0 || mins <= 0 || now.Sub(time.Unix(0, o.lastDoneNano.Load())) < time.Duration(mins)*time.Minute {
 		o.warningAt = time.Time{}
 		o.taskMu.Unlock()
 		return

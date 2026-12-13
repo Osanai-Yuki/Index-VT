@@ -38,7 +38,7 @@ Model weights are downloaded separately and are not included in source commits. 
 
 Check the exact model revision's full license and any notices before redistribution. The model-card label is a starting point, not a replacement for those files. Index-VT is an independent interface for these models and does not claim authorship of the weights.
 
-`app/internal/translator/testdata/official/` contains upstream reference scripts and prompt material used for compatibility checks. Preserve their provenance and verify the applicable upstream license before publishing those files. Do not replace their attribution with the application author's name.
+`app/internal/translator/prompts/nailong/` contains the four Index-Nailong translation templates embedded in the client. Preserve upstream attribution and check the model terms before redistribution.
 
 ## Release record
 

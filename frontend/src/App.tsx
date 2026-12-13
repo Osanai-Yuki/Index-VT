@@ -80,14 +80,13 @@ export default function App() {
     }
   }
 
-  // 完成引导必须把 Onboarded 落库：旧版只写 zustand 内存态，Go 侧 config.onboarded
-  // 恒为 false，每次启动都重走引导，第 3 步会再次自动发起模型下载。
-  const completeOnboarding = () => {
-    useAppStore.setState({ onboarded: true })
+  // 先持久化 Onboarded，再切换界面；失败时保留引导页和可重试的错误提示。
+  const completeOnboarding = async () => {
     const cfg = useAppStore.getState().cfg
-    if (cfg) {
-      apiSetConfig({ ...cfg, onboarded: true }).catch(() => {})
-    }
+    if (!cfg) throw new Error('配置尚未加载')
+    const updated = { ...cfg, onboarded: true }
+    await apiSetConfig(updated)
+    useAppStore.getState().setCfg(updated)
   }
 
   if (exiting) {

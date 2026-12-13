@@ -21,12 +21,17 @@ func trimHistory(items []*SubtitleDoc) []*SubtitleDoc {
 }
 
 func (e *Engine) rememberEditLocked(id string) {
-	e.docs[id].Revision++
+	doc := e.docs[id]
+	doc.Revision++
+	if !doc.draftMatches(doc.Draft) {
+		doc.Draft = nil
+	}
 	if before := e.editBefore[id]; before != nil {
 		e.undo[id] = trimHistory(append(e.undo[id], before))
 		delete(e.redo, id)
 		delete(e.editBefore, id)
 	}
+	_ = e.checkpointLocked(doc, doc.Interrupted)
 }
 
 func (e *Engine) Undo(id string, redo bool) (*SubtitleDoc, error) {
@@ -50,9 +55,15 @@ func (e *Engine) Undo(id string, redo bool) (*SubtitleDoc, error) {
 	to[id] = trimHistory(append(to[id], e.snapshotLocked(doc)))
 	e.docs[id] = stack[len(stack)-1]
 	e.docs[id].Revision = doc.Revision + 1
+	e.docs[id].nextCueID = max(doc.nextCueID, e.docs[id].nextCueID)
+	e.docs[id].Draft = doc.Draft
+	if !e.docs[id].draftMatches(doc.Draft) {
+		e.docs[id].Draft = nil
+	}
 	from[id] = stack[:len(stack)-1]
 	delete(e.editBefore, id)
 	e.touchLocked(id)
+	_ = e.checkpointLocked(e.docs[id], e.docs[id].Interrupted)
 	return e.snapshotLocked(e.docs[id]), nil
 }
 

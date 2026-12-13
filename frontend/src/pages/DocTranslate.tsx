@@ -5,11 +5,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { FileText, Play, Upload } from 'lucide-react'
 import { Badge, Button, EmptyState, Progress, Segmented, Modal } from '../components/ui/index'
+import { ProjectActions } from '../components/ProjectActions'
 import { toast } from '../stores/toastStore'
 import { useAppStore } from '../stores/appStore'
 import { on, EV } from '../lib/wails'
 import {
   apiDocPick,
+  apiDocReopenProject,
+  apiDocSaveProject,
+  apiDocCopyProject,
   apiNoteWorkspace,
   apiDocTranslate,
   apiDocResume,
@@ -20,11 +24,15 @@ import {
   apiDocExport,
   apiListGlossaries,
 } from '../wailsapi'
+import type { ProjectSave } from '../wailsapi'
 
 interface Chunk {
   index: number
+  id?: number
   text: string
   translated?: string
+  partial?: string
+  error?: string
   state: string
 }
 
@@ -36,6 +44,9 @@ interface DocSnap {
   charsTotal: number
   coverage?: { term: string; translation: string; sourceChunks: number; hitChunks: number; sourceOccurrences?: number; targetOccurrences?: number; missingChunks?: number[] }[]
   queueActive?: boolean
+  save?: ProjectSave
+  interrupted?: boolean
+  glossary?: unknown[]
 }
 
 interface Glossary {
@@ -71,7 +82,7 @@ const errToast = (e: unknown) =>
 
 export function DocTranslatePage({ active = true }: { active?: boolean }) {
   const refreshStatus = useAppStore((s) => s.refreshStatus)
-  const [pending, setPending] = useState<{ path: string; chars: number } | null>(null)
+  const [pending, setPending] = useState<{ path: string; chars: number; encoding?: string; sourceHash?: string } | null>(null)
   const [dirLabel, setDirLabel] = useState('中→英')
   const [glossaries, setGlossaries] = useState<Glossary[]>([])
   const [glossaryId, setGlossaryId] = useState(0)
@@ -132,11 +143,44 @@ export function DocTranslatePage({ active = true }: { active?: boolean }) {
       const res = await apiDocPick()
       if (gen !== generation.current || !res) return
       if (res.unsupported || res.tooLong) { errToast(res.tooLong ? '文档超出50000字上限' : '文件为空或无法解码'); return }
-      setPending({ path: res.path, chars: res.chars })
+      setPending(res)
       docIdRef.current = null
       ++readVersion.current
       setDoc(null); setDone(null); setProgress(null)
     } catch (e) { if (gen === generation.current) errToast(e) }
+  }
+
+  const showProject = async (request: () => Promise<DocSnap>) => {
+    if (submitting.current || phase !== 'idle' || doc?.queueActive) return false
+    const gen = ++generation.current
+    submitting.current = true
+    try {
+      const fresh = await request()
+      if (gen !== generation.current || !fresh?.id) return false
+      docIdRef.current = fresh.id
+      ++readVersion.current
+      setDoc(fresh)
+      setPending(null)
+      setConfirmRestart(false)
+      setExportKind(null)
+      setDone(null)
+      setProgress(null)
+      const label = Object.keys(DIRECTIONS).find(label => DIRECTIONS[label] === fresh.direction)
+      if (label) setDirLabel(label)
+      return true
+    } catch (e) { if (gen === generation.current) errToast(e); return false }
+    finally { submitting.current = false }
+  }
+
+  const saveProject = async () => {
+    const id = docIdRef.current
+    if (!id || submitting.current) return
+    const gen = generation.current
+    const version = ++readVersion.current
+    try {
+      const saved = await apiDocSaveProject(id)
+      if (generation.current === gen && version === readVersion.current && id === docIdRef.current) setDoc(saved)
+    } catch (e) { if (generation.current === gen) errToast(e) }
   }
 
   const doStart = async () => {
@@ -145,7 +189,7 @@ export function DocTranslatePage({ active = true }: { active?: boolean }) {
     const gen = generation.current
     setPhase('starting'); setDone(null); setProgress(null)
     try {
-      const id = await apiDocTranslate({ path: pending.path, direction: DIRECTIONS[dirLabel], glossaryId: glossaryId || undefined })
+      const id = await apiDocTranslate({ path: pending.path, direction: DIRECTIONS[dirLabel], glossaryId: glossaryId || undefined, sourceHash: pending.sourceHash })
       if (gen !== generation.current) return
       docIdRef.current = id
       setPending(null)
@@ -162,13 +206,20 @@ export function DocTranslatePage({ active = true }: { active?: boolean }) {
     submitting.current = true
     setPhase('starting'); setDone(null); setProgress(null)
     try {
-      if (restart) await apiDocRestart(id)
-      else await apiDocResume(id)
+      const newID = restart ? await apiDocRestart(id) : await apiDocResume(id)
       if (docIdRef.current !== id) return
+      if (typeof newID === 'string' && newID !== id) {
+        ++generation.current
+        docIdRef.current = newID
+      }
       setPhase('running')
-      await refreshDoc(id)
+      await refreshDoc(docIdRef.current)
       void refreshStatus()
-    } catch (e) { if (docIdRef.current === id) { setPhase('idle'); errToast(e) } }
+    } catch (e) {
+      setPhase('idle')
+      errToast(e)
+      if (docIdRef.current) void refreshDoc(docIdRef.current).catch(() => {})
+    }
     finally { submitting.current = false }
   }
 
@@ -190,13 +241,14 @@ export function DocTranslatePage({ active = true }: { active?: boolean }) {
   }
 
   const charsDone = progress?.charsDone ?? (doc?.chunks ?? []).filter((c) => c.state === 'done')
-    .reduce((n, c) => n + c.text.length, 0)
+    .reduce((n, c) => n + Array.from(c.text).length, 0)
   const charsTotal = progress?.charsTotal ?? doc?.charsTotal ?? 0
   const pct = charsTotal > 0 ? Math.round((charsDone / charsTotal) * 100) : 0
   const queueActive = !!doc?.queueActive || phase !== 'idle'
   const unfinished = (doc?.chunks ?? []).some((c) => c.state !== 'done')
   const allDone = doc && doc.chunks.length > 0 && !unfinished
-  useEffect(() => { apiNoteWorkspace('doc', !!doc?.chunks.some(c => c.translated)).catch(() => {}) }, [!!doc?.chunks.some(c => c.translated)])
+  const dirty = !!doc && (!!doc.save?.error || (!doc.save && doc.chunks.some(c => c.translated)))
+  useEffect(() => { apiNoteWorkspace('doc', dirty).catch(() => {}) }, [dirty])
   useEffect(() => { useAppStore.setState(s => ({ pageTasks: { ...s.pageTasks, doc: queueActive } })) }, [queueActive])
 
   return (
@@ -206,11 +258,14 @@ export function DocTranslatePage({ active = true }: { active?: boolean }) {
         <Button disabled={queueActive} onClick={doPick}>
           <Upload size={14} /> 导入文档
         </Button>
+        <ProjectActions kind="document" active={active} disabled={queueActive} save={doc?.save} interrupted={doc?.interrupted}
+          onOpen={id => showProject(() => apiDocReopenProject(id))} onSave={saveProject}
+          onCopy={async () => { if (doc) await showProject(() => apiDocCopyProject(doc.id)) }} />
         {(pending || doc) && (
           <Badge tone="accent" dot>
             <FileText size={10} className="mr-1" aria-hidden="true" />
             {(pending?.path ?? doc?.path ?? '').split(/[\\/]/).pop()} ·{' '}
-            <span className="num">{(pending?.chars ?? doc?.charsTotal ?? 0).toLocaleString()}</span> 字
+            <span className="num">{(pending?.chars ?? doc?.charsTotal ?? 0).toLocaleString()}</span> 字{pending?.encoding && ` · ${pending.encoding}`}
           </Badge>
         )}
         <Segmented<string>
@@ -220,7 +275,7 @@ export function DocTranslatePage({ active = true }: { active?: boolean }) {
           onChange={setDirLabel}
           disabled={queueActive || !!doc}
         />
-        <select
+        {doc?.save ? <span className="text-caption text-ink2">项目术语 {doc.glossary?.length ?? 0} 条</span> : <select
           value={glossaryId}
           disabled={queueActive || !!doc}
           onChange={(e) => setGlossaryId(Number(e.target.value))}
@@ -234,23 +289,24 @@ export function DocTranslatePage({ active = true }: { active?: boolean }) {
               {g.name}（{g.items?.length ?? 0} 条）
             </option>
           ))}
-        </select>
+        </select>}
         {pending && (
           <Button kind="primary" disabled={queueActive} onClick={doStart}>
             <Play size={14} /> {phase === 'starting' ? '正在开始…' : '开始翻译'}
           </Button>
         )}
         {doc && !pending && (
-          <Button kind="primary" disabled={queueActive} onClick={() => unfinished ? run() : setConfirmRestart(true)}>
+          <Button kind="primary" disabled={queueActive || !!doc.save?.error} onClick={() => unfinished ? run() : setConfirmRestart(true)}>
             <Play size={14} /> {queueActive ? (phase === 'stopping' ? '正在停止…' : '翻译中…') : unfinished ? '继续翻译' : '重新翻译'}
           </Button>
         )}
+        {doc?.save && unfinished && <Button disabled={queueActive} onClick={() => setConfirmRestart(true)}>新建重译版本</Button>}
         {doc && (
           <Button disabled={!doc.queueActive || phase === 'stopping'} onClick={doCancel}>
             取消
           </Button>
         )}
-        {doc && !queueActive && doc.chunks.some(c => c.state === 'done') && (
+        {doc && !queueActive && !doc.save?.error && doc.chunks.some(c => c.state === 'done') && (
           <>
             <Button onClick={() => allDone ? doExport('translation') : setExportKind('translation')}>导出译文</Button>
             <Button onClick={() => allDone ? doExport('bilingual') : setExportKind('bilingual')}>导出双语对照</Button>
@@ -318,7 +374,7 @@ export function DocTranslatePage({ active = true }: { active?: boolean }) {
                 译文 · <b className="text-ink2 font-medium">TRANSLATION</b>
               </div>
               {doc.chunks.map((c) => (
-                <div key={c.index} className="contents">
+                <div key={c.id ?? c.index} className="contents">
                   <div id={`doc-${doc.id}-${c.index}`} className="select-text cursor-text px-4 py-3 border-b border-line text-read text-ink2 leading-relaxed whitespace-pre-wrap break-words">
                     {c.text}
                   </div>
@@ -326,9 +382,11 @@ export function DocTranslatePage({ active = true }: { active?: boolean }) {
                     {c.state === 'done' ? (
                       c.translated
                     ) : (
-                      <Badge tone={STATE_TONE[c.state] ?? 'neutral'} dot>
-                        {c.state}
-                      </Badge>
+                      <>
+                        <Badge tone={STATE_TONE[c.state] ?? 'neutral'} dot>{c.state === 'failed' ? '未完成' : c.state}</Badge>
+                        {c.error && <p className="text-caption text-danger mt-2">{c.error}</p>}
+                        {c.partial && <p className="mt-2"><span className="text-caption text-ink3">部分译文（不会作为完成结果导出）：</span><br />{c.partial}</p>}
+                      </>
                     )}
                   </div>
                 </div>
@@ -337,9 +395,9 @@ export function DocTranslatePage({ active = true }: { active?: boolean }) {
           </div>
         </div>
       )}
-      {doc && <p className="text-caption text-ink2">继续使用本任务原方向与术语；更改参数请导入新任务。会话会在切页后保留，关闭前请导出。</p>}
+      {doc && <p className="text-caption text-ink2">继续翻译沿用项目的方向、术语和推理设置。已保存项目可在重启后从最近项目打开。</p>}
       <Modal open={active && confirmRestart} onClose={() => setConfirmRestart(false)} title="重新翻译全部内容？" footer={<><Button onClick={() => setConfirmRestart(false)} data-modal-initial="cancel">取消</Button><Button kind="primary" onClick={() => { setConfirmRestart(false); void run(true) }}>确认重新翻译</Button></>}>
-        本任务全部译文将重新生成。方向和术语沿用本任务配置；当前译文请先导出。
+        新项目会沿用原文、方向和术语，按当前推理设置重新翻译。原译文仍可从最近项目打开。
       </Modal>
       <Modal open={active && exportKind !== null} onClose={() => setExportKind(null)} title="导出部分结果？" footer={<><Button onClick={() => setExportKind(null)} data-modal-initial="cancel">取消</Button><Button onClick={() => exportKind && doExport(exportKind)}>导出部分结果</Button></>}>
         文档尚未全部完成；未完成块将按导出文件中的标记保留，请勿作为完成稿使用。

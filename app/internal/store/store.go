@@ -124,6 +124,11 @@ func (s *Store) SetConfig(key string, val any) error {
 	return err
 }
 
+func (s *Store) DeleteConfig(key string) error {
+	_, err := s.db.Exec(`DELETE FROM config WHERE key = ?`, key)
+	return err
+}
+
 // ---------- history ----------
 
 type HistoryItem struct {

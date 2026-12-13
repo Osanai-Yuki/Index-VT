@@ -5,16 +5,16 @@ import (
 	"fmt"
 )
 
-//go:embed testdata/official/nailong/nailong_zh-en.txt
+//go:embed prompts/nailong/nailong_zh-en.txt
 var nailongZhEn string
 
-//go:embed testdata/official/nailong/nailong_en-zh.txt
+//go:embed prompts/nailong/nailong_en-zh.txt
 var nailongEnZh string
 
-//go:embed testdata/official/nailong/nailong_zh-ja.txt
+//go:embed prompts/nailong/nailong_zh-ja.txt
 var nailongZhJa string
 
-//go:embed testdata/official/nailong/nailong_ja-zh.txt
+//go:embed prompts/nailong/nailong_ja-zh.txt
 var nailongJaZh string
 
 func nailongTemplate(d NailongDirection) (string, error) {

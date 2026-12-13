@@ -6,12 +6,15 @@ package subtitle
 import (
 	"context"
 	"fmt"
-	"indexvt/internal/atomicfile"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
+
+	"indexvt/internal/atomicfile"
+	"indexvt/internal/projectstore"
 )
 
 // MaxSubtitleBytes 字幕文件大小上限（B29）：32MB 远超任何真实字幕文件，
@@ -47,14 +50,19 @@ const (
 // Cue 字幕条目（01 文档 §5.4 数据模型）。
 type Cue struct {
 	Index      int      `json:"index"` // 1 起始
+	ID         int      `json:"id,omitempty"`
+	Parents    []int    `json:"-"`
 	StartMs    int64    `json:"startMs"`
 	EndMs      int64    `json:"endMs"`
-	Original   string   `json:"original"`   // 原文（含 ASS 覆写标签）
-	Translated string   `json:"translated"` // 译文（含回填标签）
+	Original   string   `json:"original"`          // 原文（含 ASS 覆写标签）
+	Translated string   `json:"translated"`        // 译文（含回填标签）
+	Partial    string   `json:"partial,omitempty"` // 失败时的部分输出，不作为完成译文导出
+	Error      string   `json:"error,omitempty"`
 	StyleName  string   `json:"styleName,omitempty"`
 	State      CueState `json:"state"`
 	OffTarget  bool     `json:"offTarget,omitempty"`
 	NeedsCheck bool     `json:"needsCheck,omitempty"` // 覆写标签回填失败
+	Manual     bool     `json:"manual,omitempty"`     // 已应用人工译文，自动任务跳过
 }
 
 // StyleDef ASS 样式定义（结构化字段 + 原始行保真）。
@@ -93,10 +101,18 @@ type SubtitleDoc struct {
 	StylesFormat  string `json:"-"`
 	// QueueActive 该文档是否有进行中的翻译队列。不入库；只在 GetDoc 快照时按
 	// queueCancel 表计算——前端据此禁用暂停/继续/取消，而不是点了才弹「无进行中队列」。
-	QueueActive bool `json:"queueActive,omitempty"`
-	QueuePaused bool `json:"queuePaused"`
-	CanUndo     bool `json:"canUndo"`
-	CanRedo     bool `json:"canRedo"`
+	QueueActive bool                     `json:"queueActive,omitempty"`
+	QueuePaused bool                     `json:"queuePaused"`
+	CanUndo     bool                     `json:"canUndo"`
+	CanRedo     bool                     `json:"canRedo"`
+	Save        *projectstore.SaveStatus `json:"save,omitempty"`
+	Interrupted bool                     `json:"interrupted,omitempty"`
+	TargetLang  string                   `json:"targetLang,omitempty"`
+	GlossaryID  int64                    `json:"glossaryId,omitempty"`
+	Draft       *EditDraft               `json:"draft,omitempty"`
+	nextCueID   int
+	terms       []GlossaryTerm
+	resourceKey string
 }
 
 // BilingualMode 双语模式（01 文档 §5.4 三模式）。
@@ -110,10 +126,12 @@ const (
 
 // ExportOptions 导出选项。
 type ExportOptions struct {
-	Format    Format        `json:"format"`
-	Encoding  string        `json:"encoding"` // utf-8（默认无 BOM）| gbk
-	Bilingual BilingualMode `json:"bilingual"`
-	OutPath   string        `json:"outPath"`
+	Format                Format        `json:"format"`
+	Encoding              string        `json:"encoding"` // utf-8（默认无 BOM）| gbk
+	Bilingual             BilingualMode `json:"bilingual"`
+	OutPath               string        `json:"outPath"`
+	Partial               bool          `json:"partial,omitempty"`
+	ExpectedSavedRevision int64         `json:"-"`
 }
 
 // QueueOptions 队列选项。
@@ -124,9 +142,12 @@ type QueueOptions struct {
 	// Full 整卷重翻：done/failed 一并重跑——目标语言选错后「全部翻译」必须覆盖全片，
 	// 否则已翻条目保留旧语言译文。仅 SubTranslate 入口传真；RetryFailed/RetryCues
 	// 内部强制清零（重试语义只覆盖各自目标集）。
-	Full    bool           `json:"full,omitempty"`
-	Terms   []GlossaryTerm `json:"-"` // app层在启动队列前固定本轮词条
-	targets map[int]bool   // nil=常规 pending/failed；重试接口使用显式目标集
+	Full        bool            `json:"full,omitempty"`
+	Terms       []GlossaryTerm  `json:"-"` // app层在启动队列前固定本轮词条
+	ResourceKey string          `json:"-"`
+	OnFinished  func()          `json:"-"`
+	Context     context.Context `json:"-"`
+	targets     map[int]bool    // nil=常规 pending/failed；重试接口使用显式目标集
 }
 
 type GlossaryTerm struct {
@@ -152,7 +173,11 @@ type CueProgress struct {
 	NeedsCheck bool     `json:"needsCheck,omitempty"`
 	// Translated 是终态事件的译文文本（B1）。前端「译文」列的唯一实时来源；
 	// 缺失时批量翻译的结果在界面上永远不可见 —— 这正是重构前的实际症状。
-	Translated string `json:"translated,omitempty"`
+	Translated string                   `json:"translated,omitempty"`
+	Partial    string                   `json:"partial,omitempty"`
+	Error      string                   `json:"error,omitempty"`
+	Save       *projectstore.SaveStatus `json:"save,omitempty"`
+	QueueEnded bool                     `json:"queueEnded,omitempty"`
 }
 
 // TranslateCueFn 单条翻译函数（app 层桥接 translator，队列与模型解耦）。
@@ -169,6 +194,8 @@ type Engine struct {
 	undo        map[string][]*SubtitleDoc
 	redo        map[string][]*SubtitleDoc
 	editBefore  map[string]*SubtitleDoc
+	projectRoot string
+	projects    map[string]*projectstore.Workspace
 }
 
 // NewEngine 创建引擎。translateCue 为单条翻译桥接（可 nil，测试时注入假实现）。
@@ -178,6 +205,7 @@ func NewEngine(translateCue TranslateCueFn) *Engine {
 		translate:   translateCue,
 		queueCancel: make(map[string]*queueCtl),
 		undo:        make(map[string][]*SubtitleDoc), redo: make(map[string][]*SubtitleDoc), editBefore: make(map[string]*SubtitleDoc),
+		projects: make(map[string]*projectstore.Workspace),
 	}
 }
 
@@ -192,16 +220,27 @@ func (e *Engine) HasActiveQueue() bool {
 // Open 自动识别格式+编码（UTF-8 含/不含 BOM / GBK），解析为文档。
 // 先量大小再读：超过 MaxSubtitleBytes 的直接拒绝，避免误选小说/二进制吃满内存（B29）。
 func (e *Engine) Open(path string) (*SubtitleDoc, error) {
-	st, err := os.Stat(path)
+	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !st.Mode().IsRegular() {
+		return nil, fmt.Errorf("请选择普通字幕文件")
 	}
 	if st.Size() > MaxSubtitleBytes {
 		return nil, fmt.Errorf("文件过大（%d 字节，上限 %d 字节），请确认选的是字幕文件", st.Size(), int64(MaxSubtitleBytes))
 	}
-	raw, err := os.ReadFile(path)
+	raw, err := io.ReadAll(io.LimitReader(f, MaxSubtitleBytes+1))
 	if err != nil {
 		return nil, err
+	}
+	if len(raw) > MaxSubtitleBytes {
+		return nil, fmt.Errorf("字幕文件超过 32 MiB 上限")
 	}
 	text, enc := DecodeText(raw)
 	format := detectFormat(path, text)
@@ -227,6 +266,7 @@ func (e *Engine) Open(path string) (*SubtitleDoc, error) {
 	}
 	for i := range cues {
 		cues[i].Index = i + 1
+		cues[i].ID = i + 1
 		cues[i].State = CuePending
 	}
 	e.mu.Lock()
@@ -243,10 +283,20 @@ func (e *Engine) Open(path string) (*SubtitleDoc, error) {
 		EventsLines:   eventsFormat,
 		StylesSection: stylesSection,
 		StylesFormat:  stylesFormat,
+		nextCueID:     len(cues),
+	}
+	if e.projectRoot != "" {
+		source := projectstore.Source{Name: filepath.Base(path), Path: path, Format: string(format), Encoding: enc, Bytes: raw}
+		if err := e.createProjectLocked(doc, source); err != nil {
+			return nil, err
+		}
 	}
 	e.docs[doc.ID] = doc
 	e.touchLocked(doc.ID)
-	return doc, nil
+	if e.projectRoot == "" {
+		return doc, nil
+	}
+	return e.snapshotLocked(doc), nil
 }
 
 // GetDoc 取文档快照（app 层读 cue 列表用）。
@@ -259,12 +309,16 @@ func (e *Engine) GetDoc(id string) (*SubtitleDoc, error) {
 		return nil, fmt.Errorf("文档 %s 不存在", id)
 	}
 	e.touchLocked(id)
-	out := e.snapshotLocked(d)
-	_, out.QueueActive = e.queueCancel[id]
-	if ctl := e.queueCancel[id]; ctl != nil {
+	return e.snapshotWithQueueLocked(d), nil
+}
+
+func (e *Engine) snapshotWithQueueLocked(doc *SubtitleDoc) *SubtitleDoc {
+	out := e.snapshotLocked(doc)
+	if ctl := e.queueCancel[doc.ID]; ctl != nil {
+		out.QueueActive = true
 		out.QueuePaused = ctl.isPaused
 	}
-	return out, nil
+	return out
 }
 
 // snapshotLocked 在持有 e.mu 时返回与后续队列写入隔离的文档副本。
@@ -276,6 +330,7 @@ func (e *Engine) snapshotLocked(doc *SubtitleDoc) *SubtitleDoc {
 	out := *doc
 	out.CanUndo = len(e.undo[doc.ID]) > 0
 	out.CanRedo = len(e.redo[doc.ID]) > 0
+	out.Save = e.projects[doc.ID].Status()
 	out.Cues = cues
 	if len(doc.Styles) > 0 {
 		out.Styles = append([]StyleDef(nil), doc.Styles...)
@@ -293,11 +348,20 @@ func (e *Engine) touchLocked(id string) {
 		}
 	}
 	e.order = append(e.order, id)
-	for len(e.order) > maxRetainedDocs {
-		oldest := e.order[0]
-		e.order = e.order[1:]
-		if ctl, busy := e.queueCancel[oldest]; busy {
-			ctl.cancel() // 淘汰对象仍在跑队列：先取消再删除，不得把文档从活 goroutine 底下抽走
+	for i := 0; len(e.order) > maxRetainedDocs && i < len(e.order)-1; {
+		oldest := e.order[i]
+		workspace := e.projects[oldest]
+		if workspace != nil && (e.queueCancel[oldest] != nil || workspace.Status().Error != "") {
+			i++
+			continue
+		}
+		e.order = append(e.order[:i], e.order[i+1:]...)
+		if ctl := e.queueCancel[oldest]; ctl != nil {
+			ctl.cancel() // Only legacy in-memory workspaces can be evicted while running.
+		}
+		if workspace != nil {
+			_ = workspace.Close()
+			delete(e.projects, oldest)
 		}
 		delete(e.docs, oldest)
 		delete(e.undo, oldest)

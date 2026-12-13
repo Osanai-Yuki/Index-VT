@@ -1,137 +1,76 @@
 # Index-VT
 
-**Local translation for text, subtitles, and long documents on Windows.**
+English · [简体中文](README.zh-CN.md) · [Downloads and release notes](https://github.com/Osanai-Yuki/Index-VT/releases) · [Build from source](#build-from-source)
 
-English · [简体中文](README.zh-CN.md)
+Index-VT translates text, subtitles and documents **locally on Windows**. Translate a few lines, review subtitles cue by cue, or work through a long document over several sessions. Once the engine and model are installed, you can work offline without a cloud API key.
 
-I built Index-VT to bring text translation, terminology, and subtitle editing into one desktop application. It runs IndexTeam's models locally through `llama-server`. After installing the engine and models, you can translate offline without sending your text to a cloud translation service.
+I built Index-VT so I could use the same glossary for a quick translation and a whole episode of subtitles. Add the names and terms you prefer, then compare the translation with the source to see where the model needs a correction.
 
-Developed and maintained by **Osanai-Yuki**. Index-VT is an independent project; the models and inference engine are developed by their respective upstream teams.
+**Developer preview** by [Osanai-Yuki](https://github.com/Osanai-Yuki). The interface is primarily in Simplified Chinese. This guide follows `main`. Check the release notes for features available in a particular build.
 
-> **Development preview.** Features are available for testing, with further hardware and workflow validation in progress. The application interface is primarily Simplified Chinese, with some English labels.
+![Translation workspace with Chinese input and English output](docs/assets/screenshots/translation-light.png)
 
-![Index-VT translation workspace](docs/assets/screenshots/translation-light.png)
+## Translate your first sentence
 
-*Current interface, updated on 2026-10-19. The text and translations are public samples prepared for the screenshots. See the [capture notes](docs/assets/screenshots/README.md) for the build and rendering method.*
+Use Windows 10 or 11 x64 with WebView2 Runtime and a writable folder. CPU inference works without a dedicated GPU. NVIDIA acceleration requires a compatible engine and driver.
 
-## What you can do
-
-| Workspace | Features |
-| --- | --- |
-| Text translation | Streaming output, source/target language selection, built-in and custom translation presets, terminology hints, local history and favorites. |
-| Subtitles | Import SRT, ASS, VTT, and LRC; translate a queue; pause, cancel, and retry failures; edit text and timing; split/merge cues; shift/calibrate timing; undo/redo edits; export translated or bilingual subtitles. |
-| Long documents | Import TXT or Markdown, translate in chunks with Index-Nailong, continue an interrupted task during the same application session, inspect terminology matches, and export translation or bilingual text. |
-| Models and terminology | Download supported GGUF models, choose Q4_K_M or Q8_0, and manage detected model files. Create and edit glossary books, import CSV/TSV, and export CSV. |
-| Desktop controls | Light/dark/system themes, inference settings, local diagnostics, startup model loading, and automatic model release after inactivity. |
-
-![Index-VT subtitle workspace](docs/assets/screenshots/subtitles.png)
-
-*Eight Chinese-to-English sample cues, with the selected cue's timing and text controls open. The built-in preview is for editing; check complex ASS effects in your target player.*
-
-## Getting started
-
-### Requirements
-
-- **Windows 10/11, x64**, with Microsoft Edge WebView2 Runtime. This project currently targets Windows only.
-- A compatible Windows build of **[llama.cpp](https://github.com/ggml-org/llama.cpp/releases)**, including `llama-server.exe` and the DLLs from that build.
-- At least one supported GGUF model. An NVIDIA GPU with a compatible CUDA runtime is optional; CPU inference is available but speed depends on your machine.
-- Disk space for the application, runtime, selected models, and local data. Each Q4_K_M model is roughly 1.3 GB and Q8_0 roughly 2.2 GB on disk; runtime memory usage depends on the model and context settings.
-
-### Set up a portable folder
-
-Check this repository's **Releases** section for downloadable builds and read the package description. An **app-only** archive needs the engine and models installed separately. GitHub's **Source code** archives are for building from source.
-
-Extract the application to a writable folder and arrange the runtime like this:
+1. Look for a Windows application archive under [Releases](https://github.com/Osanai-Yuki/Index-VT/releases) and extract it. If only `Source code` is available, follow the build instructions below.
+2. For an `app-only` archive, get a compatible Windows build of [llama.cpp](https://github.com/ggml-org/llama.cpp/releases). Keep `llama-server.exe` and its matching DLLs together.
+3. Run `Index-VT.exe` and download **Index-Translate-2B / Q4_K_M** during setup. To install manually, put the GGUF file in `models/` before starting the app. Keep its official filename.
+4. Pick a target language, enter a sentence and press `Ctrl+Enter`. Press `Esc` to stop or `Ctrl+S` to save a draft.
 
 ```text
 Index-VT/
 ├── Index-VT.exe
-├── thirdparty/
-│   └── llama-server/
-│       ├── llama-server.exe
-│       └── ... DLLs from the same runtime build
-├── models/                  # created by the application
-└── logs/                    # diagnostics, when logging is enabled
+├── thirdparty/llama-server/
+│   ├── llama-server.exe
+│   └── *.dll
+└── models/
+    └── Index-Translate-2B.Q4_K_M.gguf
 ```
 
-1. Start `Index-VT.exe` and follow the first-run setup.
-2. Download **Index-Translate-2B / Q4_K_M** as a starting point, or place an official supported model file in `models/` before startup.
-3. Open the translation workspace, choose a target language, and translate a short sample.
-4. Add Nailong for long documents or Homura for dubbing-oriented text when needed.
+### Which model do I need?
 
-Models and runtime binaries are excluded from the source repository. A fresh clone needs them too; cloning the project alone does not install the engine.
-
-### Supported model roles
-
-| Model | Used for | Current application scope |
+| Task | Model | What to expect |
 | --- | --- | --- |
-| [Index-Translate-2B](https://huggingface.co/IndexTeam/Index-Translate-2B-GGUF) | General text and subtitle translation | Language selection, translation constraints, and glossary hints. |
-| [Index-Nailong-2B](https://huggingface.co/IndexTeam/Index-Nailong-2B-GGUF) | Long documents | Chinese ↔ English and Chinese ↔ Japanese. TXT/Markdown content is treated as text; exact formatting is not guaranteed. |
-| [Index-Homura-2B](https://huggingface.co/IndexTeam/Index-Homura-2B-GGUF) | Dubbing-oriented text translation | Approximate syllable-budget control. This application does not synthesize audio or dub video. |
+| Short text and subtitles | [Index-Translate-2B](https://huggingface.co/IndexTeam/Index-Translate-2B-GGUF) | Start here. Import a CSV or TSV glossary to suggest terms and review the results. |
+| TXT and Markdown | [Index-Nailong-2B](https://huggingface.co/IndexTeam/Index-Nailong-2B-GGUF) | Chinese ↔ English and Chinese ↔ Japanese. Files must fit both limits of 2 MiB and 50,000 Unicode characters. Check formatting after export. |
+| Dialogue for dubbing | [Index-Homura-2B](https://huggingface.co/IndexTeam/Index-Homura-2B-GGUF) | Aims for an approximate syllable count. Produces text only. |
 
-The model manager supports **Q4_K_M** and **Q8_0**. For manual installation, keep the official file names, for example `Index-Translate-2B.Q4_K_M.gguf`. Downloads support resuming and Hugging Face/ModelScope sources; installation requires a successful checksum verification. If verification cannot be completed, the partial download is kept for a retry.
+Allow about 1.3 GB on disk per Q4_K_M model or 2.2 GB for Q8_0. Context also consumes memory at runtime. If memory runs short, try Q4_K_M and a smaller context. Downloads from Hugging Face or ModelScope can resume after an interruption.
 
-### Everyday use
+## Review subtitles and resume work
 
-- **Text:** choose the languages and a preset, enter your text, then translate. `Ctrl+Enter` starts a translation; `Esc` cancels it.
-- **Subtitles:** import a file, choose a language and optional glossary, translate, inspect the result, then export. Cancel the active queue before editing. Undo history is limited to 20 steps and a memory budget; starting a new translation clears it.
-- **Documents:** import a TXT/MD file and select one of the supported directions. The current import limit is **2 MiB and 50,000 Unicode characters**. Export the result before closing the application.
-- **Glossaries:** manage books in the model/terminology workspace. Entries are passed to the model as translation hints. Review the result: term-match counts help locate passages, but do not establish semantic consistency.
+Import SRT, ASS, VTT or LRC and start the queue. Stop it before editing a cue. **Apply your draft** to include the change in the exported translation. Export translated or bilingual subtitles, then check complex ASS effects in your intended player.
 
-After setup, the saved default model loads at startup. With no active task, **30 minutes without input** starts a **30-second countdown** to release the model; interaction cancels the countdown, and a later task loads the model again.
+![Subtitle editor with timing and text controls for the selected cue](docs/assets/screenshots/subtitles.png)
 
-## Your files and privacy
+Both [screenshots](docs/assets/screenshots/README.md) use sample translations from October 2026. Some controls have since changed.
 
-The normal portable layout keeps data beside the executable:
+- **Interrupted a job?** Reopen the subtitle or document from Recent projects (最近项目) and choose Continue manually. Saved results survive a restart. An unfinished cue or chunk may run again.
+- **Changing language or glossary?** Resume uses the project's saved language direction, terms, model and inference settings. Create a new translation version to keep the previous results.
+- **Upgrading or moving to another PC?** Close the app and back up all of `models/data/`. The `indexvt.db` file holds settings, drafts, history and glossaries. The `projects/` directory holds source material and progress. Copy the models and engine as well for offline use. See the [portable setup guide](docs/releases/README.txt).
 
-| Location | Contents |
-| --- | --- |
-| `models/*.gguf` | Downloaded model weights. |
-| `models/data/indexvt.db` | Local settings, text history, glossary books, and model records. |
-| `logs/` | Application/engine logs and diagnostic archives, if enabled. |
-
-Inference runs on `127.0.0.1`, without a cloud API key or application telemetry. Model downloads contact the selected model host. Logging is off by default, and changes to that setting take effect after restarting. Check diagnostic files for local paths and other information before sharing them.
-
-**Export subtitle and document work before exiting.** Switching pages preserves the current session, but those workspaces do not automatically restore unfinished work after a full application restart. Back up the portable folder with the application closed if you want to retain models, settings, history, and glossaries. Development builds can resolve their data folder above the executable; see the [development guide](docs/DEVELOPMENT.md).
+Inference runs on `127.0.0.1`. Model downloads require network access. Logging is off by default and takes effect after a restart. Review paths and content before sharing diagnostics.
 
 ## Build from source
 
-The stack is **Go / Wails v2 / React / TypeScript / Tailwind CSS / SQLite / llama.cpp**.
-
-Install Go **1.25 or newer** (the selected dependency versions may require a newer toolchain), Node.js **22 or newer**, and Wails CLI **v2.16.0** with its Windows build prerequisites. Run the following in PowerShell from the repository root:
+Use Windows x64, Go 1.25 or a compatible newer toolchain, Node.js 22+, npm, Wails CLI v2.16.0 and WebView2. Run these commands in PowerShell from the repository root.
 
 ```powershell
 go install github.com/wailsapp/wails/v2/cmd/wails@v2.16.0
+wails doctor
 npm --prefix frontend ci
 node scripts/build.mjs
+& ./app/build/bin/Index-VT.exe -version
 ```
 
-The executable is written to `app/build/bin/Index-VT.exe`. Add the runtime/model files as described above to use it.
+The script builds the React and TypeScript UI, copies `frontend/dist/` to `app/frontenddist/` and invokes Wails. Running `wails build` directly can embed an older UI. Supply the engine and models separately.
 
-**Build production releases with this script.** It builds the frontend, synchronizes Go's embed directory, then compiles the executable. Running `wails build` directly can leave an older interface embedded in the application.
+Start in `frontend/src/` for UI changes, `app/` for desktop bindings and `app/internal/` for inference, subtitles, documents and storage. Set `INDEXVT_ROOT` to isolate development data. Automated tests and fixtures stay in the maintainer's local workspace. See [Development](docs/DEVELOPMENT.md) and the [release guide](docs/RELEASING.zh-CN.md).
 
-For local development, test commands, and browser demos, see [DEVELOPMENT.md](docs/DEVELOPMENT.md).
+## Feedback and licensing
 
-## Current limitations
+When [reporting an issue](https://github.com/Osanai-Yuki/Index-VT/issues), include the app and Windows versions, CPU/GPU, model, quantization, context size and steps to reproduce. For translation issues, include a short anonymized example with the actual and expected wording.
 
-I am continuing to test native Windows workflows and translation quality on representative material. Browser tests cover interface behavior; real model inference, native dialogs, and hardware compatibility need separate checks.
-
-- Translation can omit, distort, or invent content. Check important output against the source; terminology-match counts are review hints.
-- Full restart recovery is not available for subtitle/document sessions. A document continuation uses the original task's direction and terminology.
-- Complex ASS styling and behavior can differ from external players. Document chunking can change whitespace and layout.
-- Homura's syllable count and the displayed GPU-memory estimates are approximate; neither is a hardware or output guarantee.
-- Real IME input, unusual display scaling, interrupted downloads, low disk space, CPU performance, and driver/OOM recovery still need broader acceptance testing.
-
-See the [documentation index](docs/README.md) for build, testing, release, and licensing guides.
-
-## Feedback
-
-To report a problem, include the application version (`Index-VT.exe -version`), Windows version, GPU/CPU, model and quantization, context size, and steps to reproduce. Include a small sample you can share publicly, and review any logs before attaching them.
-
-## Copyright and licensing
-
-**Copyright (c) 2026 Osanai-Yuki.** This notice covers original project work; third-party materials retain their own ownership and terms. See [COPYRIGHT](COPYRIGHT) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
-
-Original Index-VT code, documentation, and interface assets are available under the **[MIT License](LICENSE)**. Model weights, fonts, dependencies, and runtime binaries retain their respective upstream licenses. See the [licensing guide](docs/LICENSING.zh-CN.md) for scope and distribution details.
-
-Maintainer resource: [release guide](docs/RELEASING.zh-CN.md).
+© 2026 Osanai-Yuki. Original code, documentation and interface assets use the [MIT License](LICENSE). Models, engines, fonts and dependencies retain their own terms. See [Copyright](COPYRIGHT), [third-party notices](THIRD_PARTY_NOTICES.md) and the [licensing guide](docs/LICENSING.zh-CN.md).

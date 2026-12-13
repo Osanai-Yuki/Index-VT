@@ -126,8 +126,11 @@ export namespace docpipeline {
 	
 	export class ChunkState {
 	    index: number;
+	    id?: number;
 	    text: string;
 	    translated?: string;
+	    partial?: string;
+	    error?: string;
 	    state: string;
 	
 	    static createFrom(source: any = {}) {
@@ -137,8 +140,11 @@ export namespace docpipeline {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.index = source["index"];
+	        this.id = source["id"];
 	        this.text = source["text"];
 	        this.translated = source["translated"];
+	        this.partial = source["partial"];
+	        this.error = source["error"];
 	        this.state = source["state"];
 	    }
 	}
@@ -175,6 +181,8 @@ export namespace docpipeline {
 	    charsTotal: number;
 	    coverage?: TermCoverage[];
 	    queueActive?: boolean;
+	    save?: projectstore.SaveStatus;
+	    interrupted?: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new Doc(source);
@@ -190,6 +198,8 @@ export namespace docpipeline {
 	        this.charsTotal = source["charsTotal"];
 	        this.coverage = this.convertValues(source["coverage"], TermCoverage);
 	        this.queueActive = source["queueActive"];
+	        this.save = this.convertValues(source["save"], projectstore.SaveStatus);
+	        this.interrupted = source["interrupted"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -354,6 +364,8 @@ export namespace main {
 	    chars: number;
 	    tooLong: boolean;
 	    unsupported: boolean;
+	    encoding: string;
+	    sourceHash: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new DocPickResult(source);
@@ -365,12 +377,15 @@ export namespace main {
 	        this.chars = source["chars"];
 	        this.tooLong = source["tooLong"];
 	        this.unsupported = source["unsupported"];
+	        this.encoding = source["encoding"];
+	        this.sourceHash = source["sourceHash"];
 	    }
 	}
 	export class DocRequestUI {
 	    path: string;
 	    direction: string;
 	    glossaryId?: number;
+	    sourceHash?: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new DocRequestUI(source);
@@ -381,6 +396,7 @@ export namespace main {
 	        this.path = source["path"];
 	        this.direction = source["direction"];
 	        this.glossaryId = source["glossaryId"];
+	        this.sourceHash = source["sourceHash"];
 	    }
 	}
 	export class LogCleanupResult {
@@ -492,6 +508,44 @@ export namespace main {
 	        this.genre = source["genre"];
 	        this.jsonPreserve = source["jsonPreserve"];
 	    }
+	}
+	export class TextDraft {
+	    request: TranslateRequestUI;
+	    output: string;
+	    partial: boolean;
+	    modeId: string;
+	    savedAt: number;
+
+	    static createFrom(source: any = {}) {
+	        return new TextDraft(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.request = this.convertValues(source["request"], TranslateRequestUI);
+	        this.output = source["output"];
+	        this.partial = source["partial"];
+	        this.modeId = source["modeId"];
+	        this.savedAt = source["savedAt"];
+	    }
+
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 
 }
@@ -619,6 +673,43 @@ export namespace modelmanager {
 
 }
 
+export namespace projectstore {
+
+	export class Recent {
+	    id: string;
+	    name: string;
+	    savedAt: number;
+
+	    static createFrom(source: any = {}) {
+	        return new Recent(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.savedAt = source["savedAt"];
+	    }
+	}
+	export class SaveStatus {
+	    revision: number;
+	    savedAt: number;
+	    error?: string;
+
+	    static createFrom(source: any = {}) {
+	        return new SaveStatus(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.revision = source["revision"];
+	        this.savedAt = source["savedAt"];
+	        this.error = source["error"];
+	    }
+	}
+
+}
+
 export namespace store {
 	
 	export class GlossaryItemEnt {
@@ -705,14 +796,18 @@ export namespace subtitle {
 	
 	export class Cue {
 	    index: number;
+	    id?: number;
 	    startMs: number;
 	    endMs: number;
 	    original: string;
 	    translated: string;
+	    partial?: string;
+	    error?: string;
 	    styleName?: string;
 	    state: string;
 	    offTarget?: boolean;
 	    needsCheck?: boolean;
+	    manual?: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new Cue(source);
@@ -721,14 +816,18 @@ export namespace subtitle {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.index = source["index"];
+	        this.id = source["id"];
 	        this.startMs = source["startMs"];
 	        this.endMs = source["endMs"];
 	        this.original = source["original"];
 	        this.translated = source["translated"];
+	        this.partial = source["partial"];
+	        this.error = source["error"];
 	        this.styleName = source["styleName"];
 	        this.state = source["state"];
 	        this.offTarget = source["offTarget"];
 	        this.needsCheck = source["needsCheck"];
+	        this.manual = source["manual"];
 	    }
 	}
 	export class CuePatch {
@@ -751,11 +850,30 @@ export namespace subtitle {
 	        this.styleName = source["styleName"];
 	    }
 	}
+	export class EditDraft {
+	    cueId: number;
+	    field: string;
+	    base: string;
+	    value: string;
+
+	    static createFrom(source: any = {}) {
+	        return new EditDraft(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.cueId = source["cueId"];
+	        this.field = source["field"];
+	        this.base = source["base"];
+	        this.value = source["value"];
+	    }
+	}
 	export class ExportOptions {
 	    format: string;
 	    encoding: string;
 	    bilingual: string;
 	    outPath: string;
+	    partial?: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new ExportOptions(source);
@@ -767,6 +885,7 @@ export namespace subtitle {
 	        this.encoding = source["encoding"];
 	        this.bilingual = source["bilingual"];
 	        this.outPath = source["outPath"];
+	        this.partial = source["partial"];
 	    }
 	}
 	export class GlossaryTerm {
@@ -841,6 +960,11 @@ export namespace subtitle {
 	    queuePaused: boolean;
 	    canUndo: boolean;
 	    canRedo: boolean;
+	    save?: projectstore.SaveStatus;
+	    interrupted?: boolean;
+	    targetLang?: string;
+	    glossaryId?: number;
+	    draft?: EditDraft;
 	
 	    static createFrom(source: any = {}) {
 	        return new SubtitleDoc(source);
@@ -859,6 +983,11 @@ export namespace subtitle {
 	        this.queuePaused = source["queuePaused"];
 	        this.canUndo = source["canUndo"];
 	        this.canRedo = source["canRedo"];
+	        this.save = this.convertValues(source["save"], projectstore.SaveStatus);
+	        this.interrupted = source["interrupted"];
+	        this.targetLang = source["targetLang"];
+	        this.glossaryId = source["glossaryId"];
+	        this.draft = this.convertValues(source["draft"], EditDraft);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {

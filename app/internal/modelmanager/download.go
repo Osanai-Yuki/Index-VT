@@ -528,6 +528,11 @@ func sha256File(path string) (string, error) {
 	return sha256FileContext(context.Background(), path)
 }
 
+// LocalFileSHA256 identifies the exact runtime assets used for a recoverable task.
+func LocalFileSHA256(ctx context.Context, path string) (string, error) {
+	return sha256FileContext(ctx, path)
+}
+
 func sha256FileContext(ctx context.Context, path string) (string, error) {
 	f, err := os.Open(path)
 	if err != nil {

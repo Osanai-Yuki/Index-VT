@@ -69,7 +69,7 @@ Index-VT 已确认采用 MIT，理由是目标明确、实施和再分发负担�
 | llama.cpp 引擎 | 核对所选构建的 MIT 文本；随附 DLL 分别检查，不把引擎协议套用到全部运行库。 |
 | IndexTeam 模型权重 | 当前模型卡标为 Apache-2.0，仍需按具体 revision 的全文和 NOTICE 处理；不纳入本项目原创版权。 |
 | Go/npm 依赖、图标 | 依据实际锁定版本保留上游声明，包含进入二进制或前端包的间接依赖。 |
-| `testdata/official/` 中的参考脚本和提示材料 | 核对来源和许可，保留上游归属。 |
+| `app/internal/translator/prompts/nailong/` 中的四份翻译模板 | 核对来源和许可，保留上游归属。 |
 | 用户输入、历史、术语本及导出译文 | 不作为本项目发行资产打包。项目代码协议不替用户确定输入材料的权利。 |
 
 来源和本地许可证路径已整理到 [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)。该文件是索引，不是已经完成全部间接依赖审计的证明。字体修改与保留字体名规则见 [OFL 官方文本](https://openfontlicense.org/open-font-license-official-text/)。

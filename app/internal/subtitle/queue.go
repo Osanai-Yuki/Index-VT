@@ -2,9 +2,12 @@ package subtitle
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
+
+	"indexvt/internal/translator"
 )
 
 // ============================================================================
@@ -38,6 +41,28 @@ func (e *Engine) translateQueue(docID string, opt QueueOptions, onProgress func(
 		e.mu.Unlock()
 		return fmt.Errorf("翻译服务不可用")
 	}
+	workspace := e.projects[docID]
+	if workspace != nil {
+		if doc.Draft != nil {
+			e.mu.Unlock()
+			return fmt.Errorf("请先应用或放弃字幕编辑草稿")
+		}
+		if workspace.Status().Error != "" {
+			e.mu.Unlock()
+			return fmt.Errorf("请先保存项目或另存项目，再继续翻译")
+		}
+		if opt.Full {
+			e.mu.Unlock()
+			return fmt.Errorf("请新建全部重译版本")
+		}
+		if doc.TargetLang != "" {
+			if opt.TargetLang != doc.TargetLang || opt.GlossaryID != doc.GlossaryID || opt.ResourceKey != doc.resourceKey {
+				e.mu.Unlock()
+				return fmt.Errorf("项目使用原来的语言、术语和推理设置；恢复原设置或新建全部重译版本")
+			}
+			opt.Terms = doc.terms
+		}
+	}
 	if prepare != nil {
 		if err := prepare(doc); err != nil {
 			e.mu.Unlock()
@@ -55,26 +80,48 @@ func (e *Engine) translateQueue(docID string, opt QueueOptions, onProgress func(
 			}
 		}
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	ctx = context.WithValue(ctx, glossaryContextKey{}, append([]GlossaryTerm(nil), opt.Terms...))
-	ctl := &queueCtl{
-		cancel: cancel,
-		resume: make(chan struct{}, 1),
+	// 常规续跑只取待处理和失败项。明确选择的重译可处理已完成项。
+	var targets []int
+	for i := range doc.Cues {
+		c := &doc.Cues[i]
+		if c.Manual {
+			continue
+		}
+		if (opt.targets != nil && opt.targets[c.Index]) || (opt.targets == nil && (c.State == CuePending || c.State == CueFailed)) {
+			targets = append(targets, i)
+		}
 	}
+	if workspace != nil && len(targets) > 0 {
+		previous := *doc
+		doc.Cues = append([]Cue(nil), doc.Cues...)
+		for _, index := range targets {
+			doc.Cues[index].State = CuePending
+		}
+		doc.TargetLang, doc.GlossaryID, doc.resourceKey = opt.TargetLang, opt.GlossaryID, opt.ResourceKey
+		doc.terms = append([]GlossaryTerm(nil), opt.Terms...)
+		doc.Interrupted = false
+		if err := e.checkpointLocked(doc, true); err != nil {
+			*doc = previous
+			e.mu.Unlock()
+			return fmt.Errorf("翻译尚未开始，项目保存失败: %w", err)
+		}
+	} else {
+		for _, index := range targets {
+			doc.Cues[index].State = CuePending
+		}
+	}
+	parent := opt.Context
+	if parent == nil {
+		parent = context.Background()
+	}
+	ctx, cancel := context.WithCancel(parent)
+	ctx = context.WithValue(ctx, glossaryContextKey{}, append([]GlossaryTerm(nil), opt.Terms...))
+	ctl := &queueCtl{cancel: cancel, resume: make(chan struct{}, 1)}
 	e.queueCancel[docID] = ctl
 	doc.Revision++
 	delete(e.undo, docID)
 	delete(e.redo, docID)
 	delete(e.editBefore, docID)
-	// 只取 pending/failed（重试场景只重跑 failed 由 RetryCue 保证）
-	var targets []int
-	for i := range doc.Cues {
-		c := &doc.Cues[i]
-		if (c.State == CuePending || c.State == CueFailed) && (opt.targets == nil || opt.targets[c.Index]) {
-			targets = append(targets, i)
-			c.State = CuePending
-		}
-	}
 	e.mu.Unlock()
 
 	go func() {
@@ -87,8 +134,19 @@ func (e *Engine) translateQueue(docID string, opt QueueOptions, onProgress func(
 					doc.Revision++
 				}
 			}
+			if workspace != nil && len(targets) > 0 && workspace.Status().Error == "" {
+				_ = e.checkpointLocked(doc, false)
+			}
 			delete(e.queueCancel, docID)
+			doc.Revision++
+			finished := CueProgress{DocID: docID, Revision: doc.Revision, Save: workspace.Status(), QueueEnded: true}
 			e.mu.Unlock()
+			if opt.OnFinished != nil {
+				opt.OnFinished()
+			}
+			if workspace != nil && onProgress != nil {
+				onProgress(finished)
+			}
 		}()
 		total := len(targets)
 		done := 0
@@ -109,13 +167,14 @@ func (e *Engine) translateQueue(docID string, opt QueueOptions, onProgress func(
 		emit := func(p CueProgress) {
 			e.mu.Lock()
 			p.Revision = doc.Revision
+			p.Save = workspace.Status()
 			e.mu.Unlock()
 			if onProgress == nil {
 				return
 			}
 			// B4：终态立即推（并先冲掉挂起的非终态）；非终态只保留最新一条，
 			// 到点合并发出。旧实现整条丢弃 → 行看起来卡在 pending。
-			if p.State == CueDone || p.State == CueFailed {
+			if p.State == CueDone || p.State == CueFailed || p.State == CueSkipped {
 				flushPending()
 				p.DocID, p.Total, p.Done = docID, total, done
 				lastEmit = time.Now()
@@ -154,12 +213,24 @@ func (e *Engine) translateQueue(docID string, opt QueueOptions, onProgress func(
 			e.mu.Lock()
 			cue := &doc.Cues[idx]
 			rawText := cue.Original
-			if strings.TrimSpace(rawText) == "" {
+			clean, tags := StripOverrideTags(rawText)
+			clean = strings.TrimSpace(clean)
+			if clean == "" {
 				cue.State = CueSkipped
+				cue.Partial, cue.Error = "", ""
+				var saveErr error
+				if workspace != nil {
+					cue.Translated = ""
+					saveErr = workspace.CommitEntry(cue.ID, *cue)
+				}
+				index := cue.Index
 				doc.Revision++
 				e.mu.Unlock()
 				done++ // B2（跳过分支同序）：先计数再 emit，totals 保持一致
-				emit(CueProgress{CueIndex: cue.Index, State: CueSkipped})
+				emit(CueProgress{CueIndex: index, State: CueSkipped})
+				if saveErr != nil {
+					return
+				}
 				continue
 			}
 			cue.State = CueTranslating
@@ -168,9 +239,8 @@ func (e *Engine) translateQueue(docID string, opt QueueOptions, onProgress func(
 			emit(CueProgress{CueIndex: cue.Index, State: CueTranslating})
 
 			// 覆写标签剥离 → 纯文本送翻 → 回填（02 文档 §11.2）
-			clean, tags := StripOverrideTags(rawText)
-			clean = strings.TrimSpace(clean)
 			var translated string
+			var partial string
 			var err error
 			for attempt := 0; attempt < 3; attempt++ { // 首次 + 重试 ≤2
 				if attempt > 0 {
@@ -179,24 +249,43 @@ func (e *Engine) translateQueue(docID string, opt QueueOptions, onProgress func(
 					case <-time.After(300 * time.Millisecond):
 					}
 					if ctx.Err() != nil {
-						return
+						break
 					}
 				}
 				translated, err = e.translate(ctx, clean, "auto", opt.TargetLang)
 				if err == nil {
 					break
 				}
+				if strings.TrimSpace(translated) != "" {
+					partial = translated
+				}
+				if errors.Is(err, translator.ErrOutputTruncated) {
+					break
+				}
 				if ctx.Err() != nil {
-					return
+					break
 				}
 			}
 			e.mu.Lock()
 			cue = &doc.Cues[idx]
+			if ctx.Err() != nil {
+				if partial != "" {
+					cue.Partial = partial
+				}
+				e.mu.Unlock()
+				return
+			}
 			if err != nil {
 				cue.State = CueFailed
+				if partial != "" {
+					cue.Partial = partial
+				}
+				cue.Error = err.Error()
 			} else {
 				back, needsCheck := ReinsertOverrideTags(translated, tags)
 				cue.Translated = back
+				cue.Partial = ""
+				cue.Error = ""
 				cue.State = CueDone
 				cue.OffTarget = offTargetCheck(back, opt.TargetLang)
 				cue.NeedsCheck = needsCheck
@@ -210,11 +299,20 @@ func (e *Engine) translateQueue(docID string, opt QueueOptions, onProgress func(
 				OffTarget:  cue.OffTarget,
 				NeedsCheck: cue.NeedsCheck,
 				Translated: cue.Translated,
+				Partial:    cue.Partial,
+				Error:      cue.Error,
+			}
+			var saveErr error
+			if workspace != nil {
+				saveErr = workspace.CommitEntry(cue.ID, *cue)
 			}
 			e.mu.Unlock()
 
 			done++ // B2：先计数再 emit，最后一行 Done == Total
 			emit(p)
+			if saveErr != nil {
+				return
+			}
 		}
 	}()
 	return nil
@@ -314,12 +412,14 @@ func (e *Engine) RetryCues(docID string, cueIdx []int, opt QueueOptions, onProgr
 			if index < 1 || index > len(doc.Cues) {
 				return fmt.Errorf("字幕序号%d不存在", index)
 			}
+			if doc.Cues[index-1].Manual {
+				return fmt.Errorf("第 %d 条是人工译文，已跳过自动替换。需要重译时请新建版本", index)
+			}
 		}
 		if len(cueIdx) == 0 {
 			return fmt.Errorf("请选择需要重译的条目")
 		}
 		for _, index := range cueIdx {
-			doc.Cues[index-1].State = CuePending
 			opt.targets[index] = true
 		}
 		return nil

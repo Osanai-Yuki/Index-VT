@@ -66,6 +66,10 @@ export function DocCancel(arg1) {
   return window['go']['main']['App']['DocCancel'](arg1);
 }
 
+export function DocCopyProject(arg1) {
+  return window['go']['main']['App']['DocCopyProject'](arg1);
+}
+
 export function DocExport(arg1, arg2) {
   return window['go']['main']['App']['DocExport'](arg1, arg2);
 }
@@ -78,12 +82,20 @@ export function DocPick() {
   return window['go']['main']['App']['DocPick']();
 }
 
+export function DocReopenProject(arg1) {
+  return window['go']['main']['App']['DocReopenProject'](arg1);
+}
+
 export function DocRestart(arg1) {
   return window['go']['main']['App']['DocRestart'](arg1);
 }
 
 export function DocResume(arg1) {
   return window['go']['main']['App']['DocResume'](arg1);
+}
+
+export function DocSaveProject(arg1) {
+  return window['go']['main']['App']['DocSaveProject'](arg1);
 }
 
 export function DocTranslate(arg1) {
@@ -122,6 +134,10 @@ export function GetSystemStatus() {
   return window['go']['main']['App']['GetSystemStatus']();
 }
 
+export function GetTextDraft() {
+  return window['go']['main']['App']['GetTextDraft']();
+}
+
 export function IdleMinutes() {
   return window['go']['main']['App']['IdleMinutes']();
 }
@@ -144,6 +160,10 @@ export function ListHistory(arg1) {
 
 export function ListModels() {
   return window['go']['main']['App']['ListModels']();
+}
+
+export function ListRecentProjects(arg1) {
+  return window['go']['main']['App']['ListRecentProjects'](arg1);
 }
 
 export function ListUnknownModels() {
@@ -194,6 +214,10 @@ export function SaveGlossaryCSV(arg1) {
   return window['go']['main']['App']['SaveGlossaryCSV'](arg1);
 }
 
+export function SaveTextDraft(arg1) {
+  return window['go']['main']['App']['SaveTextDraft'](arg1);
+}
+
 export function SearchHistory(arg1) {
   return window['go']['main']['App']['SearchHistory'](arg1);
 }
@@ -226,6 +250,10 @@ export function SubCancelQueue(arg1) {
   return window['go']['main']['App']['SubCancelQueue'](arg1);
 }
 
+export function SubCopyProject(arg1) {
+  return window['go']['main']['App']['SubCopyProject'](arg1);
+}
+
 export function SubDeleteCues(arg1, arg2) {
   return window['go']['main']['App']['SubDeleteCues'](arg1, arg2);
 }
@@ -254,6 +282,10 @@ export function SubPauseQueue(arg1) {
   return window['go']['main']['App']['SubPauseQueue'](arg1);
 }
 
+export function SubReopenProject(arg1) {
+  return window['go']['main']['App']['SubReopenProject'](arg1);
+}
+
 export function SubResumeQueue(arg1) {
   return window['go']['main']['App']['SubResumeQueue'](arg1);
 }
@@ -264,6 +296,14 @@ export function SubRetryCues(arg1, arg2, arg3) {
 
 export function SubRetryFailed(arg1, arg2) {
   return window['go']['main']['App']['SubRetryFailed'](arg1, arg2);
+}
+
+export function SubSaveEditDraft(arg1, arg2) {
+  return window['go']['main']['App']['SubSaveEditDraft'](arg1, arg2);
+}
+
+export function SubSaveProject(arg1) {
+  return window['go']['main']['App']['SubSaveProject'](arg1);
 }
 
 export function SubSetStyle(arg1, arg2) {

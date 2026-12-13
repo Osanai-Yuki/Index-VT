@@ -16,9 +16,28 @@ func (e *Engine) ExportFiles(id string, opt ExportOptions) error {
 		return fmt.Errorf("文档不存在")
 	}
 	snap := e.snapshotLocked(doc)
+	active := e.queueCancel[id] != nil
 	e.mu.Unlock()
 	if len(snap.Cues) == 0 {
 		return fmt.Errorf("没有可导出的字幕")
+	}
+	if snap.Save != nil {
+		if active || snap.Save.Error != "" || snap.Draft != nil {
+			return fmt.Errorf("请先停止翻译、应用或放弃编辑草稿并保存项目")
+		}
+		if opt.ExpectedSavedRevision != 0 && snap.Save.Revision != opt.ExpectedSavedRevision {
+			return fmt.Errorf("项目已在选择文件期间更新，请重新打开导出确认")
+		}
+		for i := range snap.Cues {
+			cue := &snap.Cues[i]
+			if cue.State == CueDone || cue.State == CueSkipped {
+				continue
+			}
+			if !opt.Partial {
+				return fmt.Errorf("字幕仍有未完成条目，请选择导出部分稿")
+			}
+			cue.Translated = "" // Use source text for unfinished segments.
+		}
 	}
 	data, err := e.serialize(snap, opt)
 	if err != nil {
